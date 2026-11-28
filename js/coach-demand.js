@@ -3,7 +3,7 @@ import { auth, database } from "./firebase-config.js";
 
 import {
     onAuthStateChanged
-} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+} from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
 
 import {
     ref,
@@ -11,7 +11,7 @@ import {
     set,
     onValue,
     update
-} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+} from "https://www.gstatic.com/firebasejs/11.0.2/firebase-database.js";
 
 
 // ======================================
@@ -365,7 +365,7 @@ function normalizeCoachStock(data) {
 
         if (!value || typeof value !== "object") return;
 
-        // Coach Number
+        // COACH NUMBER
         const coachNo = getField(value, [
             "coachNo",
             "coachNumber",
@@ -377,16 +377,38 @@ function normalizeCoachStock(data) {
             "vehicleNumber"
         ]) || key;
 
-        // Coach Type
-        const coachType = getField(value, [
+        // COACH CODE
+        const coachCode = getField(value, [
+            "coachCode",
+            "coach_code",
+            "code"
+        ]);
+
+        // COACH TYPE
+        let coachType = getField(value, [
             "coachType",
             "type",
             "coach_type",
             "category"
         ]);
 
-        // Source Shop
-        const sourceShop = getField(value, [
+        // Coach Type from Coach Code
+        if (!coachType && coachCode) {
+
+            const code = String(coachCode)
+                .trim()
+                .toUpperCase();
+
+            if (code === "LHB" || code.startsWith("L")) {
+                coachType = "LHB";
+            }
+            else if (code === "ICF" || code.startsWith("I")) {
+                coachType = "ICF";
+            }
+        }
+
+        // SOURCE SHOP
+        let sourceShop = getField(value, [
             "sourceShop",
             "shop",
             "shopName",
@@ -396,11 +418,29 @@ function normalizeCoachStock(data) {
             "depot"
         ]);
 
+        // Nested currentVisit fallback
+        if (!sourceShop && value.currentVisit) {
+
+            sourceShop = getField(
+                value.currentVisit,
+                ["shop", "currentShop", "sourceShop"]
+            );
+        }
+
         result.push({
+
+            id: key,
+
             coachNo: String(coachNo).trim(),
+
+            coachCode: String(coachCode || "").trim(),
+
             coachType: String(coachType || "").trim(),
+
             sourceShop: String(sourceShop || "").trim(),
+
             originalData: value
+
         });
 
     });
@@ -488,33 +528,49 @@ function updateCoachNumberSuggestions() {
 
 
 // ======================================
-// FIND SELECTED COACH
+// NORMALIZE COACH NUMBER
 // ======================================
 
-function findCoachInStock(coachNumber) {
+function normalizeDemandCoachNumber(number) {
 
-    const searchNumber = String(coachNumber)
+    return String(number || "")
+        .toUpperCase()
         .trim()
-        .toLowerCase();
-
-    return coachStockRecords.find(item =>
-        item.coachNo.toLowerCase() === searchNumber
-    );
+        .replace(/\s+/g, "")
+        .replace(/\/C$/, "")
+        .replace(/^ER/, "");
 }
 
 
 // ======================================
-// AUTO FILL SOURCE SHOP AND COACH TYPE
+// FIND COACH IN STOCK
+// ======================================
+
+function findCoachInStock(coachNumber) {
+
+    const searchNumber =
+        normalizeDemandCoachNumber(coachNumber);
+
+    if (!searchNumber) return null;
+
+    return coachStockRecords.find(item => {
+
+        return normalizeDemandCoachNumber(
+            item.coachNo
+        ) === searchNumber;
+
+    });
+}
+
+
+// ======================================
+// AUTO FILL COACH DETAILS
 // ======================================
 
 function autoFillDemandCoachDetails() {
 
     const coachNumber =
-        document.getElementById("demandCoachNo").value.trim();
-
-    const coach = findCoachInStock(coachNumber);
-
-    if (!coach) return;
+        document.getElementById("demandCoachNo");
 
     const typeField =
         document.getElementById("demandCoachType");
@@ -522,15 +578,42 @@ function autoFillDemandCoachDetails() {
     const shopField =
         document.getElementById("demandSourceShop");
 
+    if (!coachNumber || !typeField || !shopField) return;
+
+    const coach = findCoachInStock(
+        coachNumber.value
+    );
+
+    if (!coach) return;
+
+    // Set original stock coach number
+    coachNumber.value = coach.coachNo;
+
+    // AUTO COACH TYPE
     if (coach.coachType) {
-        addSelectOption(typeField, coach.coachType);
+
+        addSelectOption(
+            typeField,
+            coach.coachType
+        );
     }
 
+    // AUTO SOURCE SHOP
     if (coach.sourceShop) {
-        addSelectOption(shopField, coach.sourceShop);
-    }
-}
 
+        addSelectOption(
+            shopField,
+            coach.sourceShop
+        );
+    }
+
+    console.log("Coach Demand Auto Fill:", {
+        coachNo: coach.coachNo,
+        coachType: coach.coachType,
+        coachCode: coach.coachCode,
+        sourceShop: coach.sourceShop
+    });
+}
 
 // ======================================
 // FORM EVENT SETUP
@@ -589,16 +672,17 @@ function setupDemandForm() {
     });
 
 
-    coachNumber.addEventListener(
-        "input",
-        autoFillDemandCoachDetails
-    );
+    coachNumber.addEventListener("input", () => {
+    autoFillDemandCoachDetails();
+});
 
-    coachNumber.addEventListener(
-        "change",
-        autoFillDemandCoachDetails
-    );
+coachNumber.addEventListener("change", () => {
+    autoFillDemandCoachDetails();
+});
 
+coachNumber.addEventListener("blur", () => {
+    autoFillDemandCoachDetails();
+});
 
     document.getElementById("coachDemandForm")
         .addEventListener("submit", submitCoachDemand);
