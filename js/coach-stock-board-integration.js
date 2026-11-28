@@ -100,22 +100,33 @@ function findStockRecord(coachNo) {
     ) || null;
 }
 
-/* =========================================================
-   COACH IDENTITY
-   ER194373 = 194373/C
-   SR194373 = SR194373/C
-   SE194373 = SE194373/C
-   SER194373 = SER194373/C
-========================================================= */
 
+/* =========================================================
+   COACH IDENTITY - DUPLICATE PROTECTION
+   ERXA992263 = XA992263 = XA992263/C
+========================================================= */
 
 function coachKey(value) {
     return String(value ?? "")
-        .trim()
         .toUpperCase()
+        .trim()
         .replace(/\s+/g, "")
         .replace(/\/C$/i, "")
-        .replace(/^ER/, "");
+        .replace(/^(SER|SW|NR|ER|NE|WR|SR|EC|SE)/i, "");
+}
+
+/* =========================================================
+   PREFIX-FREE BOARD COACH NUMBER
+========================================================= */
+
+function formatBoardCoachNo(item) {
+    let coachNo = coachKey(item?.coachNo || "");
+
+    if (isLHB(item)) {
+        coachNo = coachNo.replace(/\/C$/i, "") + "/C";
+    }
+
+    return coachNo;
 }
 
 /* =========================================================
@@ -141,19 +152,7 @@ function isICF(item) {
     return getCoachType(item).includes("ICF");
 }
 
-function formatBoardCoachNo(item) {
-    let coachNo = String(item?.coachNo || "").trim();
 
-    // Remove railway prefix, preserve the remaining number
-    coachNo = coachNo.replace(/^(SW|NR|ER|NE|WR|SR|EC|SE)/i, "");
-
-    // Add /C only for LHB coaches
-    if (isLHB(item)) {
-        coachNo = coachNo.replace(/\/C$/i, "") + "/C";
-    }
-
-    return coachNo;
-}
 
 
 /* =========================================================
@@ -741,44 +740,81 @@ function createPanel() {
 
 
 
+
 /* =========================================================
-   COMBINED LIST
-   SAME COACH = ONE CARD
+   COMBINED LIST - ONE COACH ONE CARD
+   STOCK + BOARD DUPLICATE MERGE
 ========================================================= */
 
 function getCombinedList() {
 
     const combined = new Map();
 
-    // 1. First add all Coach Stock records
+    // FIRST: STOCK RECORDS
     Object.entries(stockRecords).forEach(([id, record]) => {
 
         const key = coachKey(record?.coachNo);
 
         if (!key) return;
 
+        // If duplicate Stock record exists, keep one card.
+        const existing = combined.get(key);
+
+        if (existing) {
+
+            // Keep the first useful Stock record.
+            if (
+                !existing.record?.currentShop &&
+                record?.currentShop
+            ) {
+                existing.id = id;
+                existing.record = record;
+                existing.stockCoachNo = record.coachNo || "";
+                existing.shop = record.currentShop || "";
+                existing.status =
+                    record.currentVisit?.status ||
+                    record.status ||
+                    "";
+            }
+
+            return;
+        }
+
         combined.set(key, {
+
             source: "STOCK",
             displaySource: "STOCK",
+
             id,
 
-            coachNo: record?.coachNo || "",
+            // Prefix-free display number
+            coachNo: key,
+
             stockCoachNo: record?.coachNo || "",
 
-            coachCode: record?.coachCode || "",
+            coachCode:
+                record?.coachCode ||
+                record?.coachType ||
+                "",
+
             coachType:
                 record?.coachType ||
                 record?.coachCode ||
                 "",
 
-            status: record?.currentVisit?.status || "",
+            status:
+                record?.currentVisit?.status ||
+                record?.status ||
+                "",
+
             shop: record?.currentShop || "",
 
             record
         });
     });
 
-    // 2. Merge Board records
+
+    // SECOND: BOARD RECORDS
     boardRecords.forEach(coach => {
 
         const key = coachKey(coach?.coachNo);
@@ -789,16 +825,17 @@ function getCombinedList() {
 
         if (existing) {
 
-            // Same coach exists in both Stock and Board
+            // STOCK + BOARD = ONE CARD
             existing.source = "BOARD";
-            existing.boardSource = true;
             existing.displaySource = "BOARD + STOCK";
 
-            existing.boardCoachNo = coach.coachNo;
-            existing.coachNo = coach.coachNo;
+            existing.boardSource = true;
 
-            existing.line = coach.line;
-            existing.position = coach.position;
+            existing.boardCoachNo = coach.coachNo || "";
+            existing.coachNo = key;
+
+            existing.line = coach.line || "";
+            existing.position = coach.position || "";
 
             existing.coachCode =
                 coach.coachCode ||
@@ -812,15 +849,16 @@ function getCombinedList() {
 
         } else {
 
-            // Coach exists only on Board
+            // BOARD ONLY
             combined.set(key, {
+
                 ...coach,
 
                 source: "BOARD",
                 displaySource: "BOARD",
 
-                boardCoachNo: coach.coachNo,
-                coachNo: coach.coachNo,
+                coachNo: key,
+                boardCoachNo: coach.coachNo || "",
 
                 boardRecord: coach
             });
@@ -841,26 +879,48 @@ function showResults() {
     if (!input || !results) return;
 
     const query = normal(input.value);
+const coachQuery = coachKey(input.value);
     results.innerHTML = "";
 
     if (!query) return;
 
-    const matches = getCombinedList().filter(item => {
-        const searchable = [
-            item.coachNo,
-            item.stockCoachNo,
-            item.boardCoachNo,
-            item.coachCode,
-            item.coachType,
-            item.status,
-            item.shop,
-            item.line,
-            item.position,
-            item.displaySource
-        ].map(normal).join(" ");
+    
+const matches = getCombinedList().filter(item => {
 
-        return searchable.includes(query);
+    const searchable = [
+        item.coachNo,
+        item.stockCoachNo,
+        item.boardCoachNo,
+        item.coachCode,
+        item.coachType,
+        item.status,
+        item.shop,
+        item.line,
+        item.position,
+        item.displaySource
+    ].map(normal).join(" ");
+
+    // Normal text search
+    if (searchable.includes(query)) {
+        return true;
+    }
+
+    // Prefix-free Coach Number search
+    const numberFields = [
+        item.coachNo,
+        item.stockCoachNo,
+        item.boardCoachNo
+    ];
+
+    return numberFields.some(number => {
+        const key = coachKey(number);
+
+        return key && (
+            key.includes(coachQuery) ||
+            coachQuery.includes(key)
+        );
     });
+});
 
     const header = document.createElement("div");
     header.className = "stock-results-header";
