@@ -114,10 +114,9 @@ function coachKey(value) {
         .trim()
         .toUpperCase()
         .replace(/\s+/g, "")
-        .replace(/\/C$/, "")
-        .replace(/^ER(?=\d)/, "");
+        .replace(/\/C$/i, "")
+        .replace(/^ER/, "");
 }
-
 
 /* =========================================================
    COACH TYPE AND BOARD NUMBER FORMAT
