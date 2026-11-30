@@ -2,28 +2,24 @@
 /* =========================================================
    MR CO-ORDINATION DAILY COACH STOCK
    FIREBASE-COACH-STOCK.JS
-   VERSION 1.0
+   VERSION 2.0 FINAL
    ---------------------------------------------------------
-   DATABASE PATH: coachStock/records
-
-   FEATURES:
-   SAVE / UPDATE / DELETE / MOVE
-   REALTIME LISTENER
-   HISTORY
-   ADMIN UID WRITE PROTECTION
-   DATE PLACED / DATE OUT
-   DETENTION DAYS
+   DATABASE: coachStock/records
+   ADMIN ONLY WRITE
+   PUBLIC VIEW
+   SAVE / UPDATE / MOVE / DELETE
+   REALTIME / HISTORY / SEARCH
 ========================================================= */
 
-import { database, auth } from "../firebase-config.js";
+import { auth, database } from "../firebase-config.js";
 
 import {
     ref,
     get,
     set,
+    push,
     update,
     remove,
-    push,
     onValue
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-database.js";
 
@@ -31,73 +27,60 @@ import {
     onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
 
-/* =========================================================
-   CONFIGURATION
-========================================================= */
+/* CONFIG */
 
-const STOCK_PATH = "coachStock/records";
-const HISTORY_PATH = "coachStock/history";
+const DB_PATH = "coachStock/records";
 
-/*
- IMPORTANT:
- Replace this value with the actual authorised Admin UID.
- Use the SAME Admin UID as your existing Coach Stock system.
-*/
+export const ADMIN_UID = "jHNrX5UaJla30nwGA48QHf87oaz2";
 
-export const ADMIN_UID = "PASTE_YOUR_ADMIN_UID_HERE";
+export const FIREBASE_STOCK_VERSION = "2.0";
 
-export const FIREBASE_STOCK_VERSION = "1.0";
+/* UTILITIES */
 
-/* =========================================================
-   UTILITIES
-========================================================= */
+const clean = value => String(value ?? "").trim();
 
-function clean(value) {
-    return String(value ?? "").trim();
-}
-
-function todayISO() {
+export function todayDate() {
     const d = new Date();
-    const local = new Date(
-        d.getTime() - d.getTimezoneOffset() * 60000
-    );
-    return local.toISOString().slice(0, 10);
+
+    return [
+        d.getFullYear(),
+        String(d.getMonth() + 1).padStart(2, "0"),
+        String(d.getDate()).padStart(2, "0")
+    ].join("-");
 }
 
-function dateDiff(from, to = todayISO()) {
-    if (!from) return 0;
+export function getStatus(value) {
+    const status = clean(value);
 
-    const a = new Date(from + "T00:00:00");
-    const b = new Date(to + "T00:00:00");
+    return status.toUpperCase() === "PENDING"
+        ? ""
+        : status;
+}
 
-    if (Number.isNaN(a.getTime()) ||
-        Number.isNaN(b.getTime())) return 0;
+export function detentionDays(datePlaced, dateOut = "") {
+    if (!datePlaced) return 0;
+
+    const start = new Date(datePlaced + "T00:00:00");
+    const end = new Date(
+        (dateOut || todayDate()) + "T00:00:00"
+    );
 
     return Math.max(
         0,
-        Math.floor((b - a) / 86400000)
+        Math.floor((end - start) / 86400000)
     );
 }
 
-function recordPath(id) {
-    return `${STOCK_PATH}/${id}`;
-}
-
-/* =========================================================
-   AUTHENTICATION / PERMISSION
-========================================================= */
+/* AUTH */
 
 export function getCurrentUser() {
-    return auth.currentUser || null;
+    return auth.currentUser;
 }
 
 export function isAdmin() {
-    const user = auth.currentUser;
-
     return !!(
-        user &&
-        ADMIN_UID !== "PASTE_YOUR_ADMIN_UID_HERE" &&
-        user.uid === ADMIN_UID
+        auth.currentUser &&
+        auth.currentUser.uid === ADMIN_UID
     );
 }
 
@@ -121,24 +104,18 @@ export function listenAuth(callback) {
             callback({
                 user,
                 loggedIn: !!user,
-                admin: !!user && isAdmin()
+                admin: !!user && user.uid === ADMIN_UID
             });
         }
     });
 }
 
-/* =========================================================
-   GET ALL STOCK RECORDS
-========================================================= */
+/* GET RECORDS */
 
 export async function getAllStock() {
-    const snapshot = await get(ref(database, STOCK_PATH));
+    const snapshot = await get(ref(database, DB_PATH));
 
-    if (!snapshot.exists()) return {};
-
-    const data = snapshot.val();
-
-    return data && typeof data === "object" ? data : {};
+    return snapshot.exists() ? snapshot.val() : {};
 }
 
 export async function getAllCoaches() {
@@ -154,44 +131,37 @@ export async function getStockCoach(id) {
     if (!id) return null;
 
     const snapshot = await get(
-        ref(database, recordPath(id))
+        ref(database, `${DB_PATH}/${id}`)
     );
 
-    if (!snapshot.exists()) return null;
-
-    return {
-        id,
-        ...snapshot.val()
-    };
+    return snapshot.exists()
+        ? { id, ...snapshot.val() }
+        : null;
 }
 
-/* =========================================================
-   REALTIME STOCK LISTENER
-========================================================= */
+/* REALTIME LISTENER */
 
 export function listenCoachStock(callback) {
     return onValue(
-        ref(database, STOCK_PATH),
+        ref(database, DB_PATH),
         snapshot => {
-            const data = snapshot.exists()
+            const records = snapshot.exists()
                 ? snapshot.val()
                 : {};
 
             if (typeof callback === "function") {
-                callback(data);
+                callback(records);
             }
         },
         error => {
-            console.error("COACH STOCK LISTENER:", error);
+            console.error("STOCK LISTENER ERROR:", error);
         }
     );
 }
 
-/* =========================================================
-   DUPLICATE CHECK
-========================================================= */
+/* COACH NUMBER */
 
-function normalizeCoachNo(value) {
+export function normalizeCoachNo(value) {
     return clean(value)
         .toUpperCase()
         .replace(/\s+/g, "")
@@ -203,191 +173,124 @@ export async function isDuplicateStockCoach(
     excludeId = ""
 ) {
     const target = normalizeCoachNo(coachNo);
-
-    if (!target) return false;
-
     const records = await getAllStock();
 
     return Object.entries(records).some(([id, record]) => {
         if (id === excludeId) return false;
 
-        return normalizeCoachNo(record?.coachNo) === target;
+        return normalizeCoachNo(record.coachNo) === target;
     });
 }
 
-/* =========================================================
-   NORMALIZE RECORD
-========================================================= */
-
-function normalizeRecord(data, oldRecord = {}) {
-    const coachNo = clean(
-        data?.coachNo ?? oldRecord?.coachNo
-    );
-
-    const coachCode = clean(
-        data?.coachCode ?? oldRecord?.coachCode
-    );
-
-    const currentShop = clean(
-        data?.currentShop ?? oldRecord?.currentShop
-    );
-
-    const workshopInDate = clean(
-        data?.workshopInDate ?? oldRecord?.workshopInDate
-    );
-
-    const oldVisit = oldRecord?.currentVisit || {};
-    const inputVisit = data?.currentVisit || {};
-
-    const firstPlaced =
-        clean(oldRecord?.currentVisit?.datePlaced) ||
-        clean(data?.datePlaced) ||
-        workshopInDate;
-
-    const datePlaced =
-        clean(inputVisit.datePlaced) ||
-        firstPlaced;
-
-    return {
-        coachNo,
-        coachCode,
-        currentShop,
-        workshopInDate,
-
-        currentVisit: {
-            shop: currentShop,
-            datePlaced,
-            dateIn:
-                clean(inputVisit.dateIn) ||
-                clean(oldVisit.dateIn) ||
-                todayISO(),
-            dateOut:
-                clean(inputVisit.dateOut) ||
-                clean(oldVisit.dateOut),
-            status:
-                clean(inputVisit.status) ||
-                clean(data?.status) ||
-                clean(oldVisit.status),
-            remarks:
-                clean(inputVisit.remarks) ||
-                clean(data?.remarks) ||
-                clean(oldVisit.remarks)
-        },
-
-        history: Array.isArray(oldRecord.history)
-            ? oldRecord.history
-            : [],
-
-        updatedAt: new Date().toISOString()
-    };
-}
-
-/* =========================================================
-   SAVE NEW COACH
-========================================================= */
+/* SAVE */
 
 export async function firebaseSaveCoach(data) {
     requireAdmin();
 
-    if (!clean(data?.coachNo)) {
-        throw new Error("Coach Number is required.");
+    const coachNo = clean(data.coachNo).toUpperCase();
+    const coachCode = clean(data.coachCode);
+    const currentShop = clean(data.currentShop);
+    const workshopInDate = clean(data.workshopInDate);
+
+    if (!coachNo || !coachCode || !currentShop || !workshopInDate) {
+        throw new Error("Please fill all required fields.");
     }
 
-    if (!clean(data?.coachCode)) {
-        throw new Error("Coach Type is required.");
+    if (await isDuplicateStockCoach(coachNo)) {
+        throw new Error("This Coach Number already exists!");
     }
 
-    if (!clean(data?.currentShop)) {
-        throw new Error("Shop is required.");
-    }
+    const now = Date.now();
+    const user = auth.currentUser;
 
-    if (!clean(data?.workshopInDate)) {
-        throw new Error("Workshop In Date is required.");
-    }
+    const record = {
+        coachNo,
+        coachCode,
+        workshopInDate,
+        currentShop,
 
-    if (await isDuplicateStockCoach(data.coachNo)) {
-        throw new Error("Coach already exists in Stock.");
-    }
+        currentVisit: {
+            shop: currentShop,
+            datePlaced: workshopInDate,
+            dateIn: workshopInDate,
+            dateOut: "",
+            status: getStatus(data.status),
+            remarks: clean(data.remarks)
+        },
 
-    const recordRef = push(ref(database, STOCK_PATH));
+        history: [],
+        createdAt: now,
+        createdBy: user.email || user.uid,
+        updatedAt: now,
+        updatedBy: user.email || user.uid,
+        order: now
+    };
 
-    const record = normalizeRecord(data);
+    const newRef = push(ref(database, DB_PATH));
 
-    record.createdAt = new Date().toISOString();
-
-    await set(recordRef, record);
-
-    await writeHistory(
-        recordRef.key,
-        "SAVE",
-        record
-    );
+    await set(newRef, record);
 
     return {
-        id: recordRef.key,
+        id: newRef.key,
         ...record
     };
 }
 
-/* =========================================================
-   UPDATE COACH
-========================================================= */
+/* UPDATE */
 
 export async function firebaseUpdateCoach(id, data) {
     requireAdmin();
 
     if (!id) throw new Error("Record ID missing.");
 
-    const recordRef = ref(
-        database,
-        recordPath(id)
-    );
-
+    const recordRef = ref(database, `${DB_PATH}/${id}`);
     const snapshot = await get(recordRef);
 
     if (!snapshot.exists()) {
         throw new Error("Coach record not found.");
     }
 
-    const oldRecord = snapshot.val();
+    const old = snapshot.val();
 
-    if (
-        await isDuplicateStockCoach(
-            data.coachNo || oldRecord.coachNo,
-            id
-        )
-    ) {
-        throw new Error("Duplicate Coach Number.");
+    const coachNo = clean(data.coachNo || old.coachNo)
+        .toUpperCase();
+
+    if (await isDuplicateStockCoach(coachNo, id)) {
+        throw new Error("Duplicate Coach Number!");
     }
 
-    const updated = normalizeRecord(data, oldRecord);
+    const user = auth.currentUser;
 
-    await set(recordRef, updated);
+    const updated = {
+        ...old,
+        coachNo,
+        coachCode: clean(data.coachCode || old.coachCode),
 
-    await writeHistory(
-        id,
-        "UPDATE",
-        updated,
-        oldRecord
-    );
+        // First entry date and current shop are preserved.
+        workshopInDate: old.workshopInDate,
+        currentShop: old.currentShop,
 
-    return {
-        id,
-        ...updated
+        currentVisit: {
+            ...(old.currentVisit || {}),
+            status: getStatus(data.status),
+            remarks: clean(data.remarks)
+        },
+
+        updatedAt: Date.now(),
+        updatedBy: user.email || user.uid
     };
+
+    await update(recordRef, updated);
+
+    return updated;
 }
 
-/* =========================================================
-   MOVE COACH
-   Old Shop Date Out = Movement Date
-   New Shop Date Placed = Movement Date
-   Workshop In Date remains unchanged
-========================================================= */
+/* MOVE */
 
 export async function firebaseMoveCoach(
     id,
     newShop,
-    movementDate = todayISO(),
+    movementDate = todayDate(),
     newStatus = "",
     newRemarks = ""
 ) {
@@ -397,205 +300,138 @@ export async function firebaseMoveCoach(
         throw new Error("Coach and New Shop are required.");
     }
 
-    const recordRef = ref(
-        database,
-        recordPath(id)
-    );
-
+    const recordRef = ref(database, `${DB_PATH}/${id}`);
     const snapshot = await get(recordRef);
 
     if (!snapshot.exists()) {
-        throw new Error("Coach not found.");
+        throw new Error("Coach record not found.");
     }
 
-    const oldRecord = snapshot.val();
+    const old = snapshot.val();
+    const oldVisit = old.currentVisit || {};
 
-    const oldVisit = {
-        ...(oldRecord.currentVisit || {}),
-        shop: oldRecord.currentShop || "",
-        dateOut: movementDate
-    };
+    if (newShop === old.currentShop) {
+        throw new Error("Coach is already in this Shop.");
+    }
 
-    const history = Array.isArray(oldRecord.history)
-        ? [...oldRecord.history]
+    if (
+        oldVisit.datePlaced &&
+        movementDate < oldVisit.datePlaced
+    ) {
+        throw new Error(
+            "Movement Date cannot be earlier than Date Placed."
+        );
+    }
+
+    const user = auth.currentUser;
+    const history = Array.isArray(old.history)
+        ? [...old.history]
         : [];
 
     history.push({
-        ...oldVisit,
-        movedAt: movementDate
+        shop: old.currentShop || "",
+        datePlaced: oldVisit.datePlaced || "",
+        dateIn: oldVisit.dateIn || "",
+        dateOut: movementDate,
+        movedToShop: clean(newShop),
+        status: getStatus(oldVisit.status),
+        remarks: oldVisit.remarks || "",
+        movedAt: Date.now(),
+        movedBy: user.email || user.uid
     });
 
-    const newVisit = {
-        shop: clean(newShop),
-        datePlaced: movementDate,
-        dateIn: movementDate,
-        dateOut: "",
-        status: clean(newStatus),
-        remarks: clean(newRemarks)
-    };
-
     const updated = {
-        ...oldRecord,
+        ...old,
         currentShop: clean(newShop),
-        currentVisit: newVisit,
+
+        // New shop visit starts on movement date.
+        currentVisit: {
+            shop: clean(newShop),
+            datePlaced: movementDate,
+            dateIn: "",
+            dateOut: "",
+            status: getStatus(newStatus) ||
+                getStatus(oldVisit.status),
+            remarks: clean(newRemarks)
+        },
+
         history,
-        updatedAt: new Date().toISOString()
+        updatedAt: Date.now(),
+        updatedBy: user.email || user.uid
     };
 
-    await set(recordRef, updated);
+    await update(recordRef, updated);
 
-    await writeHistory(
-        id,
-        "MOVE",
-        updated,
-        oldRecord
-    );
-
-    return {
-        id,
-        ...updated
-    };
+    return updated;
 }
 
-/* =========================================================
-   DELETE COACH
-========================================================= */
+/* DELETE */
 
 export async function firebaseDeleteCoach(id) {
     requireAdmin();
 
     if (!id) throw new Error("Record ID missing.");
 
-    const recordRef = ref(
-        database,
-        recordPath(id)
-    );
-
+    const recordRef = ref(database, `${DB_PATH}/${id}`);
     const snapshot = await get(recordRef);
 
     if (!snapshot.exists()) {
-        throw new Error("Coach not found.");
+        throw new Error("Coach record not found.");
     }
-
-    const oldRecord = snapshot.val();
-
-    await writeHistory(
-        id,
-        "DELETE",
-        oldRecord
-    );
 
     await remove(recordRef);
 
     return true;
 }
 
-/* =========================================================
-   HISTORY
-========================================================= */
+/* HISTORY */
 
-async function writeHistory(
-    id,
-    action,
-    record,
-    oldRecord = null
-) {
-    const data = {
-        recordId: id,
-        action,
-        coachNo: clean(record?.coachNo),
-        coachCode: clean(record?.coachCode),
-        currentShop: clean(record?.currentShop),
-        workshopInDate: clean(record?.workshopInDate),
-        currentVisit: record?.currentVisit || {},
-        time: new Date().toISOString(),
-        user: auth.currentUser?.uid || "UNKNOWN"
-    };
+export async function getStockHistory(id) {
+    const record = await getStockCoach(id);
 
-    if (oldRecord) {
-        data.oldShop = clean(oldRecord.currentShop);
-    }
+    if (!record) return [];
 
-    await push(ref(database, HISTORY_PATH), data);
+    return Array.isArray(record.history)
+        ? record.history.slice().reverse()
+        : [];
 }
 
-export async function getStockHistory(id = "") {
-    const snapshot = await get(
-        ref(database, HISTORY_PATH)
-    );
-
-    if (!snapshot.exists()) return [];
-
-    const data = snapshot.val();
-
-    return Object.entries(data)
-        .map(([key, value]) => ({
-            id: key,
-            ...value
-        }))
-        .filter(item => !id || item.recordId === id)
-        .sort((a, b) =>
-            String(b.time || "").localeCompare(
-                String(a.time || "")
-            )
-        );
-}
-
-export function listenStockHistory(callback) {
-    return onValue(
-        ref(database, HISTORY_PATH),
-        snapshot => {
-            const data = snapshot.exists()
-                ? snapshot.val()
-                : {};
-
-            if (typeof callback === "function") {
-                callback(data);
-            }
-        }
-    );
-}
-
-/* =========================================================
-   DETENTION DAYS
-========================================================= */
-
-export function getDetentionDays(record) {
-    const placed =
-        record?.currentVisit?.datePlaced ||
-        record?.workshopInDate;
-
-    return dateDiff(placed);
-}
-
-/* =========================================================
-   SEARCH
-========================================================= */
+/* SEARCH */
 
 export async function searchStockCoach(keyword) {
     const query = clean(keyword).toLowerCase();
-
     const coaches = await getAllCoaches();
 
     if (!query) return coaches;
 
-    return coaches.filter(coach => {
+    return coaches.filter(record => {
+        const visit = record.currentVisit || {};
+
         const searchable = [
-            coach.coachNo,
-            coach.coachCode,
-            coach.currentShop,
-            coach.workshopInDate,
-            coach.currentVisit?.status,
-            coach.currentVisit?.remarks
+            record.coachNo,
+            record.coachCode,
+            record.currentShop,
+            record.workshopInDate,
+            visit.status,
+            visit.remarks
         ].join(" ").toLowerCase();
 
         return searchable.includes(query);
     });
 }
 
-/* =========================================================
-   DATABASE CONNECTION STATUS
-========================================================= */
+/* DETENTION */
+
+export function getDetentionDays(record) {
+    const visit = record?.currentVisit || {};
+
+    return detentionDays(
+        visit.datePlaced,
+        visit.dateOut
+    );
+}
+
+/* DATABASE STATUS */
 
 export function listenStockDatabaseStatus(callback) {
     return onValue(
@@ -606,7 +442,8 @@ export function listenStockDatabaseStatus(callback) {
             }
         },
         error => {
-            console.error("STOCK DATABASE STATUS:", error);
+            console.error("DATABASE STATUS ERROR:", error);
+
             if (typeof callback === "function") {
                 callback(false);
             }
@@ -614,14 +451,12 @@ export function listenStockDatabaseStatus(callback) {
     );
 }
 
-/* =========================================================
-   EXPORT
-========================================================= */
+/* EXPORT */
 
 export async function exportStock() {
     return getAllStock();
 }
 
 console.log(
-    "MR CO-ORDINATION COACH STOCK FIREBASE VERSION 1.0 READY"
+    "MR CO-ORDINATION COACH STOCK FIREBASE VERSION 2.0 READY"
 );
