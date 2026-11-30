@@ -1,1403 +1,627 @@
 
 /* =========================================================
-   MR CO-ORDINATION BOARD
-   COACH STOCK + BOARD INTEGRATION
-   VERSION 6.0
-   COMBINED SEARCH + PREFIX RULES + ADMIN CHECK
+   MR CO-ORDINATION DAILY COACH STOCK
+   FIREBASE-COACH-STOCK.JS
+   VERSION 1.0
+   ---------------------------------------------------------
+   DATABASE PATH: coachStock/records
+
+   FEATURES:
+   SAVE / UPDATE / DELETE / MOVE
+   REALTIME LISTENER
+   HISTORY
+   ADMIN UID WRITE PROTECTION
+   DATE PLACED / DATE OUT
+   DETENTION DAYS
 ========================================================= */
 
-import { database, auth } from "./firebase-config.js";
+import { database, auth } from "../firebase-config.js";
 
 import {
     ref,
+    get,
+    set,
     update,
+    remove,
+    push,
     onValue
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-database.js";
 
 import {
-    getAllCoaches,
-    firebaseSaveCoach,
-    updateCoachPosition
-} from "./firebase-board.js";
+    onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
 
-/* ===================== CONFIG ===================== */
+/* =========================================================
+   CONFIGURATION
+========================================================= */
 
 const STOCK_PATH = "coachStock/records";
-const ADMIN_UID = "jHNrX5UaJla30nwGA48QHf87oaz2";
+const HISTORY_PATH = "coachStock/history";
 
-let stockRecords = {};
-let boardRecords = [];
-let selectedCoach = null;
-let integrationStarted = false;
+/*
+ IMPORTANT:
+ Replace this value with the actual authorised Admin UID.
+ Use the SAME Admin UID as your existing Coach Stock system.
+*/
 
-/* ===================== HELPERS ===================== */
+export const ADMIN_UID = "PASTE_YOUR_ADMIN_UID_HERE";
+
+export const FIREBASE_STOCK_VERSION = "1.0";
+
+/* =========================================================
+   UTILITIES
+========================================================= */
 
 function clean(value) {
     return String(value ?? "").trim();
 }
 
-function upper(value) {
-    return clean(value).toUpperCase();
-}
-
-function normal(value) {
-    return clean(value).toLowerCase();
-}
-
 function todayISO() {
     const d = new Date();
-    const local = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
+    const local = new Date(
+        d.getTime() - d.getTimezoneOffset() * 60000
+    );
     return local.toISOString().slice(0, 10);
 }
 
-function escapeHTML(value) {
-    return String(value ?? "").replace(/[&<>"']/g, char => ({
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&#39;"
-    })[char]);
-}
+function dateDiff(from, to = todayISO()) {
+    if (!from) return 0;
 
-function displayValue(value) {
-    return clean(value) || "Not Available";
-}
+    const a = new Date(from + "T00:00:00");
+    const b = new Date(to + "T00:00:00");
 
-function getHistoryList(history) {
-    if (Array.isArray(history)) return [...history];
-    if (history && typeof history === "object") return Object.values(history);
-    return [];
-}
+    if (Number.isNaN(a.getTime()) ||
+        Number.isNaN(b.getTime())) return 0;
 
-function requireAdmin() {
-    if (!auth.currentUser || auth.currentUser.uid !== ADMIN_UID) {
-        throw new Error("Admin permission required. Please login as Admin.");
-    }
-}
-
-/* ===================== COACH IDENTITY ===================== */
-
-// ER194373 = 194373/C
-// SR194373/C stays separate.
-function coachKey(value) {
-    return upper(value)
-        .replace(/\s+/g, "")
-        .replace(/\/C$/, "")
-        .replace(/^ER(?=\d)/, "");
-}
-
-function findStockRecord(coachNo) {
-    const target = coachKey(coachNo);
-    if (!target) return null;
-
-    return Object.entries(stockRecords).find(
-        ([id, record]) => coachKey(record?.coachNo) === target
-    ) || null;
-}
-
-function findBoardCoach(coachNo) {
-    const target = coachKey(coachNo);
-    if (!target) return null;
-
-    return boardRecords.find(
-        coach => coachKey(coach.coachNo) === target
-    ) || null;
-}
-
-/* ===================== COACH CODE / FORMAT ===================== */
-
-// User rule:
-// Coach Code starts with L => LHB.
-// Anything else => ICF or Vande Bharat.
-function getCoachCode(item) {
-    return upper(
-        item?.coachCode ||
-        item?.record?.coachCode ||
-        item?.boardRecord?.coachCode ||
-        ""
+    return Math.max(
+        0,
+        Math.floor((b - a) / 86400000)
     );
 }
 
-function isLHB(item) {
-    return getCoachCode(item).startsWith("L");
+function recordPath(id) {
+    return `${STOCK_PATH}/${id}`;
 }
 
-function formatBoardCoachNo(item) {
-    const original = upper(item?.coachNo).replace(/\s+/g, "");
+/* =========================================================
+   AUTHENTICATION / PERMISSION
+========================================================= */
 
-    if (!original) return "";
-
-    // Non-LHB: keep original number, no /C.
-    if (!isLHB(item)) return original;
-
-    let number = original.replace(/\/C$/, "");
-
-    // ER prefix only is removed.
-    number = number.replace(/^ER(?=\d)/, "");
-
-    return `${number}/C`;
+export function getCurrentUser() {
+    return auth.currentUser || null;
 }
 
-/* ===================== STOCK OPTIONS ===================== */
+export function isAdmin() {
+    const user = auth.currentUser;
 
-function getStockShops() {
-    return [...new Set(
-        Object.values(stockRecords)
-            .map(record => clean(record?.currentShop))
-            .filter(Boolean)
-    )].sort();
+    return !!(
+        user &&
+        ADMIN_UID !== "PASTE_YOUR_ADMIN_UID_HERE" &&
+        user.uid === ADMIN_UID
+    );
 }
 
-function getStockStatuses() {
-    return [...new Set(
-        Object.values(stockRecords)
-            .map(record => clean(record?.currentVisit?.status))
-            .filter(Boolean)
-    )].sort();
+export function requireAdmin() {
+    if (!auth.currentUser) {
+        throw new Error("Please login first.");
+    }
+
+    if (!isAdmin()) {
+        throw new Error(
+            "Access denied. Only authorised Admin can modify Coach Stock."
+        );
+    }
+
+    return true;
 }
 
-/* ===================== HIDE OLD BOARD SEARCH ===================== */
-
-function hideOldBoardSearch() {
-    const searchBox = document.getElementById("searchBox");
-    const searchResult = document.getElementById("searchResult");
-
-    if (!searchBox && !searchResult) return;
-
-    let container = searchBox?.parentElement || searchResult?.parentElement;
-
-    while (container && container !== document.body) {
-        if (
-            (!searchBox || container.contains(searchBox)) &&
-            (!searchResult || container.contains(searchResult))
-        ) {
-            container.style.display = "none";
-            container.setAttribute("data-old-board-search-hidden", "true");
-            return;
+export function listenAuth(callback) {
+    return onAuthStateChanged(auth, user => {
+        if (typeof callback === "function") {
+            callback({
+                user,
+                loggedIn: !!user,
+                admin: !!user && isAdmin()
+            });
         }
-
-        container = container.parentElement;
-    }
-
-    if (searchBox) searchBox.style.display = "none";
-    if (searchResult) searchResult.style.display = "none";
+    });
 }
 
-/* ===================== STYLES ===================== */
+/* =========================================================
+   GET ALL STOCK RECORDS
+========================================================= */
 
-function installStyles() {
-    if (document.getElementById("stockBoardIntegrationCSS")) return;
+export async function getAllStock() {
+    const snapshot = await get(ref(database, STOCK_PATH));
 
-    const style = document.createElement("style");
-    style.id = "stockBoardIntegrationCSS";
+    if (!snapshot.exists()) return {};
 
-    style.textContent = `
-    #stockBoardPanel {
-        background:#fff;
-        border:1px solid #cbd5e1;
-        border-radius:14px;
-        padding:18px;
-        margin:18px 0;
-        color:#26364b;
-        box-sizing:border-box;
-        width:100%;
-    }
+    const data = snapshot.val();
 
-    #stockBoardPanel h2 {
-        font-size:clamp(20px,4vw,30px);
-        margin:0 0 16px;
-    }
-
-    #stockBoardSearch {
-        width:100%;
-        box-sizing:border-box;
-        padding:15px;
-        border:2px solid #bbb;
-        border-radius:10px;
-        font-size:17px;
-    }
-
-    #stockBoardSelection {
-        font-weight:bold;
-        margin:15px 0;
-    }
-
-    #stockBoardResults {
-        max-height:450px;
-        overflow-y:auto;
-    }
-
-    .stock-board-result {
-        padding:12px;
-        margin:8px 0;
-        border:1px solid #d5dce5;
-        border-radius:9px;
-        background:#f8fafc;
-        color:#26364b;
-    }
-
-    .stock-board-result.selected {
-        border:2px solid #2675d8;
-        background:#e9f2ff;
-    }
-
-    .stock-result-info {
-        font-size:14px;
-        line-height:1.8;
-        margin-bottom:9px;
-    }
-
-    .stock-result-coachno {
-        border:0;
-        background:transparent;
-        color:#075fc7;
-        font-size:17px;
-        font-weight:bold;
-        text-decoration:underline;
-        cursor:pointer;
-        padding:0;
-    }
-
-    .stock-result-actions {
-        display:flex;
-        gap:8px;
-        flex-wrap:wrap;
-    }
-
-    .stock-result-actions button {
-        padding:10px 14px;
-        border:0;
-        border-radius:7px;
-        cursor:pointer;
-        font-weight:bold;
-    }
-
-    .stock-details-button {
-        background:#1769aa;
-        color:white;
-    }
-
-    .stock-select-button {
-        background:#16834b;
-        color:white;
-    }
-
-    #changeStockShopBtn {
-        display:none;
-        padding:13px 18px;
-        border:0;
-        border-radius:9px;
-        background:#7c3aed;
-        color:white;
-        font-weight:bold;
-        cursor:pointer;
-        margin:8px 0 14px;
-        width:100%;
-        font-size:15px;
-    }
-
-    #coachDetailsModal,
-    #coachMoveModal,
-    #stockShopChangeModal {
-        position:fixed;
-        inset:0;
-        z-index:1000005;
-        background:rgba(15,23,42,.75);
-        display:flex;
-        align-items:center;
-        justify-content:center;
-        padding:12px;
-        box-sizing:border-box;
-    }
-
-    #coachDetailsBox,
-    #coachMoveBox,
-    #stockShopChangeBox {
-        background:white;
-        color:#26364b;
-        width:100%;
-        max-width:680px;
-        max-height:92vh;
-        overflow-y:auto;
-        border-radius:16px;
-        padding:20px;
-        box-sizing:border-box;
-    }
-
-    .coach-details-heading {
-        display:flex;
-        align-items:center;
-        justify-content:space-between;
-        gap:10px;
-        margin-bottom:18px;
-    }
-
-    #closeCoachDetails,
-    #closeCoachMove {
-        border:0;
-        border-radius:8px;
-        padding:11px 17px;
-        background:#c62828;
-        color:white;
-        font-weight:bold;
-        cursor:pointer;
-    }
-
-    .coach-detail-card {
-        border:1px solid #dbe2ea;
-        border-radius:10px;
-        padding:13px;
-        margin:10px 0;
-        background:#f8fafc;
-    }
-
-    .coach-detail-row {
-        display:flex;
-        justify-content:space-between;
-        gap:12px;
-        padding:9px 0;
-        border-bottom:1px solid #e2e8f0;
-        font-size:14px;
-    }
-
-    .coach-detail-row:last-child { border-bottom:0; }
-
-    .coach-detail-row strong {
-        text-align:right;
-        overflow-wrap:anywhere;
-    }
-
-    .coach-history-item {
-        border-left:4px solid #2675d8;
-        background:#f1f5f9;
-        padding:12px;
-        margin:10px 0;
-        border-radius:6px;
-        font-size:14px;
-        line-height:1.7;
-    }
-
-    #coachMoveBox label,
-    #stockShopChangeBox label {
-        display:block;
-        font-weight:bold;
-        margin:15px 0 7px;
-    }
-
-    #coachMoveBox select,
-    #coachMoveBox input,
-    #coachMoveBox textarea,
-    #stockShopChangeBox select,
-    #stockShopChangeBox input,
-    #stockShopChangeBox textarea {
-        width:100%;
-        box-sizing:border-box;
-        padding:13px;
-        border:1px solid #cbd5e1;
-        border-radius:9px;
-        font-size:16px;
-        background:white;
-        color:#26364b;
-    }
-
-    #coachMoveBox textarea,
-    #stockShopChangeBox textarea {
-        min-height:85px;
-        resize:vertical;
-    }
-
-    #coachMoveButtons,
-    #stockShopChangeButtons {
-        display:flex;
-        gap:10px;
-        margin-top:20px;
-    }
-
-    #coachMoveButtons button,
-    #stockShopChangeButtons button {
-        flex:1;
-        padding:14px 10px;
-        border:0;
-        border-radius:9px;
-        font-weight:bold;
-        cursor:pointer;
-    }
-
-    #confirmCoachMove,
-    #confirmStockShopChange {
-        background:#16834b;
-        color:white;
-    }
-
-    #cancelStockShopChange {
-        background:#64748b;
-        color:white;
-    }
-    `;
-
-    document.head.appendChild(style);
+    return data && typeof data === "object" ? data : {};
 }
 
-/* ===================== FIND N SHOP ===================== */
+export async function getAllCoaches() {
+    const records = await getAllStock();
 
-function findNShopContainer() {
-    const candidates = [...document.querySelectorAll("h1,h2,h3,h4,h5,div,span")];
+    return Object.entries(records).map(([id, record]) => ({
+        id,
+        ...record
+    }));
+}
 
-    const heading = candidates.find(element =>
-        element.children.length === 0 &&
-        upper(element.textContent) === "N SHOP"
+export async function getStockCoach(id) {
+    if (!id) return null;
+
+    const snapshot = await get(
+        ref(database, recordPath(id))
     );
 
-    if (!heading) return null;
-
-    let parent = heading.parentElement;
-
-    while (parent && parent !== document.body) {
-        if (parent.querySelector("table")) return parent;
-        parent = parent.parentElement;
-    }
-
-    return heading.parentElement;
-}
-
-/* ===================== CREATE SEARCH PANEL ===================== */
-
-function createPanel() {
-    if (document.getElementById("stockBoardPanel")) return;
-
-    const panel = document.createElement("section");
-    panel.id = "stockBoardPanel";
-
-    panel.innerHTML = `
-        <h2>Search Coach - Board & Stock</h2>
-
-        <input
-            id="stockBoardSearch"
-            type="search"
-            placeholder="Search Coach Number / Coach Code..."
-            autocomplete="off"
-        >
-
-        <div id="stockBoardSelection">No Coach Selected</div>
-
-        <button id="changeStockShopBtn" type="button">
-            CHANGE STOCK SHOP
-        </button>
-
-        <div id="stockBoardResults"></div>
-    `;
-
-    const shopContainer = findNShopContainer();
-
-    if (shopContainer?.parentElement) {
-        shopContainer.parentElement.insertBefore(panel, shopContainer);
-    } else {
-        const firstTable = document.querySelector("table");
-
-        if (firstTable?.parentElement) {
-            firstTable.parentElement.insertBefore(panel, firstTable);
-        } else {
-            document.body.prepend(panel);
-        }
-    }
-
-    const search = document.getElementById("stockBoardSearch");
-
-    search.addEventListener("input", () => {
-        selectedCoach = null;
-
-        document.getElementById("stockBoardSelection").textContent =
-            "No Coach Selected";
-
-        document.getElementById("changeStockShopBtn").style.display = "none";
-
-        showResults();
-    });
-
-    document.getElementById("changeStockShopBtn").addEventListener("click", () => {
-        if (selectedCoach) openStockOnlyShopModal(selectedCoach);
-    });
-}
-
-/* ===================== COMBINED LIST ===================== */
-
-function getCombinedList() {
-    const combined = new Map();
-
-    // Stock first
-    Object.entries(stockRecords).forEach(([id, record]) => {
-        const key = coachKey(record?.coachNo);
-        if (!key) return;
-
-        combined.set(key, {
-            source: "STOCK",
-            displaySource: "STOCK",
-            id,
-            coachNo: record?.coachNo || "",
-            stockCoachNo: record?.coachNo || "",
-            coachCode: record?.coachCode || "",
-            coachType: record?.coachType || record?.coachCode || "",
-            status: record?.currentVisit?.status || "",
-            stockShop: record?.currentShop || "",
-            shop: record?.currentShop || "",
-            record
-        });
-    });
-
-    // Merge matching Board records
-    boardRecords.forEach(coach => {
-        const key = coachKey(coach.coachNo);
-        if (!key) return;
-
-        const existing = combined.get(key);
-
-        if (existing) {
-            existing.source = "BOARD";
-            existing.displaySource = "BOARD + STOCK";
-            existing.boardCoachNo = coach.coachNo;
-            existing.coachNo = coach.coachNo;
-            existing.line = coach.line;
-            existing.position = coach.position;
-            existing.boardShop = coach.shop || "";
-            existing.coachCode =
-                coach.coachCode || existing.coachCode;
-
-            existing.coachType =
-                coach.coachType || existing.coachType;
-
-            existing.boardRecord = coach;
-        } else {
-            combined.set(key, {
-                ...coach,
-                source: "BOARD",
-                displaySource: "BOARD",
-                boardCoachNo: coach.coachNo,
-                coachNo: coach.coachNo,
-                boardShop: coach.shop || "",
-                stockShop: "",
-                stockCoachNo: ""
-            });
-        }
-    });
-
-    return [...combined.values()];
-}
-
-/* ===================== SEARCH RESULTS ===================== */
-
-function showResults() {
-    const input = document.getElementById("stockBoardSearch");
-    const results = document.getElementById("stockBoardResults");
-
-    if (!input || !results) return;
-
-    const query = normal(input.value);
-    results.innerHTML = "";
-
-    if (!query) return;
-
-    const matches = getCombinedList().filter(item => {
-        const searchable = [
-            item.coachNo,
-            item.stockCoachNo,
-            item.boardCoachNo,
-            item.coachCode,
-            item.coachType,
-            item.status,
-            item.stockShop,
-            item.boardShop,
-            item.line,
-            item.position,
-            item.displaySource
-        ].map(normal).join(" ");
-
-        return searchable.includes(query);
-    });
-
-    if (!matches.length) {
-        results.textContent = "No Coach Found.";
-        return;
-    }
-
-    matches.slice(0, 100).forEach(item => {
-        const card = document.createElement("div");
-        card.className = "stock-board-result";
-
-        const info = document.createElement("div");
-        info.className = "stock-result-info";
-
-        const boardPosition = item.source === "BOARD"
-            ? `${item.line || "-"} / ${item.position || "-"}`
-            : "Not on Board";
-
-        info.innerHTML = `
-            <strong>${escapeHTML(item.displaySource || item.source)}</strong>
-            <br>
-            Coach Number:
-            <button type="button" class="stock-result-coachno">
-                ${escapeHTML(item.coachNo)}
-            </button>
-            ${
-                item.stockCoachNo && item.stockCoachNo !== item.coachNo
-                    ? `<br>Stock Number: ${escapeHTML(item.stockCoachNo)}`
-                    : ""
-            }
-            <br>
-            Code: ${escapeHTML(item.coachCode || item.coachType || "-")}
-            <br>
-            Board Position: ${escapeHTML(boardPosition)}
-            <br>
-            Board Shop: ${escapeHTML(item.boardShop || "-")}
-            <br>
-            Stock Shop: ${escapeHTML(item.stockShop || "-")}
-        `;
-
-        const actions = document.createElement("div");
-        actions.className = "stock-result-actions";
-
-        const detailsButton = document.createElement("button");
-        detailsButton.type = "button";
-        detailsButton.className = "stock-details-button";
-        detailsButton.textContent = "VIEW DETAILS";
-        detailsButton.onclick = () => openCoachDetails(item);
-
-        const selectButton = document.createElement("button");
-        selectButton.type = "button";
-        selectButton.className = "stock-select-button";
-        selectButton.textContent = "SELECT COACH";
-
-        selectButton.onclick = () => {
-            selectedCoach = item;
-
-            document.querySelectorAll(".stock-board-result")
-                .forEach(element => element.classList.remove("selected"));
-
-            card.classList.add("selected");
-
-            document.getElementById("stockBoardSelection").textContent =
-                `Selected: ${item.coachNo} (${item.displaySource}) — ` +
-                "Now click the destination Position.";
-
-            document.getElementById("changeStockShopBtn").style.display =
-                findStockRecord(item.coachNo) ? "block" : "none";
-        };
-
-        info.querySelector(".stock-result-coachno").onclick =
-            () => openCoachDetails(item);
-
-        actions.append(detailsButton, selectButton);
-        card.append(info, actions);
-        results.appendChild(card);
-    });
-}
-
-/* ===================== DETAILS POPUP ===================== */
-
-function detailRow(label, value) {
-    return `
-        <div class="coach-detail-row">
-            <span>${escapeHTML(label)}</span>
-            <strong>${escapeHTML(displayValue(value))}</strong>
-        </div>
-    `;
-}
-
-function openCoachDetails(item) {
-    const stockEntry = findStockRecord(item.coachNo);
-    const stock = stockEntry ? stockEntry[1] : null;
-    const visit = stock?.currentVisit || {};
-
-    const currentShop =
-        stock?.currentShop || visit.shop || item.stockShop || "";
-
-    const shopInDate =
-        visit.dateIn || visit.datePlaced || stock?.workshopInDate || "";
-
-    const shopOutDate =
-        visit.dateOut || stock?.dateOut || "";
-
-    const status =
-        visit.status || stock?.status || item.status || "";
-
-    const remarks =
-        visit.remarks || stock?.remarks || "";
-
-    const history = getHistoryList(stock?.history);
-
-    const historyHTML = history.length
-        ? history.slice().reverse().map((entry, index) => `
-            <div class="coach-history-item">
-                <strong>Previous Visit ${history.length - index}</strong><br>
-                Shop: ${escapeHTML(displayValue(entry?.shop || entry?.currentShop))}<br>
-                Shop In: ${escapeHTML(displayValue(entry?.dateIn || entry?.datePlaced))}<br>
-                Shop Out: ${escapeHTML(displayValue(entry?.dateOut))}<br>
-                Status: ${escapeHTML(displayValue(entry?.status))}<br>
-                Remarks: ${escapeHTML(displayValue(entry?.remarks))}
-            </div>
-        `).join("")
-        : "<p>No Previous Shop History Available.</p>";
-
-    const modal = document.createElement("div");
-    modal.id = "coachDetailsModal";
-
-    modal.innerHTML = `
-        <div id="coachDetailsBox">
-            <div class="coach-details-heading">
-                <h2>COACH DETAILS</h2>
-                <button id="closeCoachDetails" type="button">CLOSE</button>
-            </div>
-
-            <div class="coach-detail-card">
-                ${detailRow("Coach Number", item.coachNo)}
-                ${detailRow("Stock Coach Number", item.stockCoachNo)}
-                ${detailRow("Coach Code", item.coachCode || item.coachType)}
-                ${detailRow("Source", item.displaySource || item.source)}
-                ${detailRow(
-                    "Board Position",
-                    item.source === "BOARD"
-                        ? `${item.line || "-"} / ${item.position || "-"}`
-                        : "Not on Board"
-                )}
-                ${detailRow("Board Shop", item.boardShop)}
-                ${detailRow("Current Stock Shop", currentShop)}
-                ${detailRow("Shop In Date", shopInDate)}
-                ${detailRow("Shop Out Date", shopOutDate)}
-                ${detailRow("Status", status)}
-                ${detailRow("Remarks", remarks)}
-            </div>
-
-            <h3>PREVIOUS SHOP HISTORY</h3>
-            ${historyHTML}
-        </div>
-    `;
-
-    document.body.appendChild(modal);
-
-    modal.querySelector("#closeCoachDetails").onclick = () => modal.remove();
-
-    modal.addEventListener("click", event => {
-        if (event.target === modal) modal.remove();
-    });
-}
-
-/* ===================== STOCK SHOP CHANGE ===================== */
-/* Updates ONLY coachStock/records/<id>. */
-
-function openStockOnlyShopModal(item) {
-    const stockEntry = findStockRecord(item.coachNo);
-
-    if (!stockEntry) {
-        alert("No matching Coach Stock record found.");
-        return;
-    }
-
-    const [stockId, record] = stockEntry;
-    const currentVisit = record.currentVisit || {};
-    const currentShop = clean(record.currentShop || currentVisit.shop);
-    const shops = getStockShops();
-
-    const statuses = [...new Set([
-        ...getStockStatuses(),
-        "IN SHOP",
-        "UNDER REPAIR",
-        "WAITING",
-        "COMPLETED",
-        "OUT"
-    ])];
-
-    const shopOptions = shops.map(shop => `
-        <option value="${escapeHTML(shop)}"
-            ${upper(shop) === upper(currentShop) ? "selected" : ""}>
-            ${escapeHTML(shop)}
-        </option>
-    `).join("");
-
-    const statusOptions = statuses.map(status => `
-        <option value="${escapeHTML(status)}"
-            ${upper(status) === upper(currentVisit.status) ? "selected" : ""}>
-            ${escapeHTML(status)}
-        </option>
-    `).join("");
-
-    const modal = document.createElement("div");
-    modal.id = "stockShopChangeModal";
-
-    modal.innerHTML = `
-        <div id="stockShopChangeBox">
-            <h2>CHANGE STOCK SHOP</h2>
-
-            <p>Coach Number: <strong>${escapeHTML(item.coachNo)}</strong></p>
-            <p>Current Shop: <strong>${escapeHTML(currentShop || "Not Available")}</strong></p>
-
-            <p style="color:#b45309;font-size:13px">
-                This operation changes Coach Stock only.
-                Board Position will remain unchanged.
-            </p>
-
-            <label>NEW SHOP</label>
-            <select id="stockShopNewShop">
-                <option value="">Select New Shop</option>
-                ${shopOptions}
-            </select>
-
-            <label>SHOP CHANGE DATE</label>
-            <input id="stockShopChangeDate" type="date" value="${todayISO()}">
-
-            <label>STATUS</label>
-            <select id="stockShopChangeStatus">
-                <option value="">Select Status</option>
-                ${statusOptions}
-            </select>
-
-            <label>REMARKS</label>
-            <textarea id="stockShopChangeRemarks">${escapeHTML(
-                currentVisit.remarks || record.remarks || ""
-            )}</textarea>
-
-            <div id="stockShopChangeButtons">
-                <button id="cancelStockShopChange" type="button">CANCEL</button>
-                <button id="confirmStockShopChange" type="button">CONFIRM CHANGE</button>
-            </div>
-        </div>
-    `;
-
-    document.body.appendChild(modal);
-
-    modal.querySelector("#cancelStockShopChange").onclick = () => modal.remove();
-
-    modal.addEventListener("click", event => {
-        if (event.target === modal) modal.remove();
-    });
-
-    modal.querySelector("#confirmStockShopChange").onclick = async () => {
-        const newShop = clean(modal.querySelector("#stockShopNewShop").value);
-        const movementDate = clean(modal.querySelector("#stockShopChangeDate").value);
-        const status = clean(modal.querySelector("#stockShopChangeStatus").value);
-        const remarks = clean(modal.querySelector("#stockShopChangeRemarks").value);
-
-        if (!newShop || !movementDate || !status) {
-            alert("Please select New Shop, Date and Status.");
-            return;
-        }
-
-        if (upper(newShop) === upper(currentShop)) {
-            alert("Please select a different Shop.");
-            return;
-        }
-
-        const button = modal.querySelector("#confirmStockShopChange");
-
-        button.disabled = true;
-        button.textContent = "PLEASE WAIT...";
-
-        try {
-            requireAdmin();
-
-            const oldHistory = getHistoryList(record.history);
-
-            oldHistory.push({
-                ...currentVisit,
-                shop: currentVisit.shop || currentShop,
-                dateOut: movementDate,
-                movementType: "STOCK SHOP CHANGED",
-                recordedAt: new Date().toISOString()
-            });
-
-            const newVisit = {
-                shop: newShop,
-                datePlaced: movementDate,
-                dateIn: movementDate,
-                dateOut: "",
-                status,
-                remarks
-            };
-
-            await update(
-                ref(database, `${STOCK_PATH}/${stockId}`),
-                {
-                    currentShop: newShop,
-                    currentVisit: newVisit,
-                    history: oldHistory,
-                    updatedAt: new Date().toISOString(),
-                    updatedBy: "Board - Stock Shop Change"
-                }
-            );
-
-            alert(
-                `Coach ${item.coachNo} Stock Shop changed successfully.\n` +
-                `New Shop: ${newShop}\n\n` +
-                "Board Position has NOT been changed."
-            );
-
-            modal.remove();
-            await refreshBoard();
-            showResults();
-
-        } catch (error) {
-            console.error("Stock Shop Change Error:", error);
-
-            alert("Stock Shop Change failed: " + (error.message || "Unknown error"));
-
-            button.disabled = false;
-            button.textContent = "CONFIRM CHANGE";
-        }
-    };
-}
-
-/* ===================== BOARD POSITION ===================== */
-
-function getTargetPosition(element) {
-    const cell = element.closest("td[id]");
-
-    if (!cell) return null;
-
-    const id = cell.id;
-    const separator = id.lastIndexOf("_");
-
-    if (separator < 1) return null;
+    if (!snapshot.exists()) return null;
 
     return {
-        cell,
-        line: id.slice(0, separator),
-        position: id.slice(separator + 1)
+        id,
+        ...snapshot.val()
     };
 }
 
-/* ===================== STOCK VISIT BUILDER ===================== */
+/* =========================================================
+   REALTIME STOCK LISTENER
+========================================================= */
 
-function makeStockMovement(record, newShop, movementDate, status, remarks, movementType) {
-    const oldVisit = record.currentVisit || {};
-    const history = getHistoryList(record.history);
+export function listenCoachStock(callback) {
+    return onValue(
+        ref(database, STOCK_PATH),
+        snapshot => {
+            const data = snapshot.exists()
+                ? snapshot.val()
+                : {};
+
+            if (typeof callback === "function") {
+                callback(data);
+            }
+        },
+        error => {
+            console.error("COACH STOCK LISTENER:", error);
+        }
+    );
+}
+
+/* =========================================================
+   DUPLICATE CHECK
+========================================================= */
+
+function normalizeCoachNo(value) {
+    return clean(value)
+        .toUpperCase()
+        .replace(/\s+/g, "")
+        .replace(/\/C$/, "");
+}
+
+export async function isDuplicateStockCoach(
+    coachNo,
+    excludeId = ""
+) {
+    const target = normalizeCoachNo(coachNo);
+
+    if (!target) return false;
+
+    const records = await getAllStock();
+
+    return Object.entries(records).some(([id, record]) => {
+        if (id === excludeId) return false;
+
+        return normalizeCoachNo(record?.coachNo) === target;
+    });
+}
+
+/* =========================================================
+   NORMALIZE RECORD
+========================================================= */
+
+function normalizeRecord(data, oldRecord = {}) {
+    const coachNo = clean(
+        data?.coachNo ?? oldRecord?.coachNo
+    );
+
+    const coachCode = clean(
+        data?.coachCode ?? oldRecord?.coachCode
+    );
+
+    const currentShop = clean(
+        data?.currentShop ?? oldRecord?.currentShop
+    );
+
+    const workshopInDate = clean(
+        data?.workshopInDate ?? oldRecord?.workshopInDate
+    );
+
+    const oldVisit = oldRecord?.currentVisit || {};
+    const inputVisit = data?.currentVisit || {};
+
+    const firstPlaced =
+        clean(oldRecord?.currentVisit?.datePlaced) ||
+        clean(data?.datePlaced) ||
+        workshopInDate;
+
+    const datePlaced =
+        clean(inputVisit.datePlaced) ||
+        firstPlaced;
+
+    return {
+        coachNo,
+        coachCode,
+        currentShop,
+        workshopInDate,
+
+        currentVisit: {
+            shop: currentShop,
+            datePlaced,
+            dateIn:
+                clean(inputVisit.dateIn) ||
+                clean(oldVisit.dateIn) ||
+                todayISO(),
+            dateOut:
+                clean(inputVisit.dateOut) ||
+                clean(oldVisit.dateOut),
+            status:
+                clean(inputVisit.status) ||
+                clean(data?.status) ||
+                clean(oldVisit.status),
+            remarks:
+                clean(inputVisit.remarks) ||
+                clean(data?.remarks) ||
+                clean(oldVisit.remarks)
+        },
+
+        history: Array.isArray(oldRecord.history)
+            ? oldRecord.history
+            : [],
+
+        updatedAt: new Date().toISOString()
+    };
+}
+
+/* =========================================================
+   SAVE NEW COACH
+========================================================= */
+
+export async function firebaseSaveCoach(data) {
+    requireAdmin();
+
+    if (!clean(data?.coachNo)) {
+        throw new Error("Coach Number is required.");
+    }
+
+    if (!clean(data?.coachCode)) {
+        throw new Error("Coach Type is required.");
+    }
+
+    if (!clean(data?.currentShop)) {
+        throw new Error("Shop is required.");
+    }
+
+    if (!clean(data?.workshopInDate)) {
+        throw new Error("Workshop In Date is required.");
+    }
+
+    if (await isDuplicateStockCoach(data.coachNo)) {
+        throw new Error("Coach already exists in Stock.");
+    }
+
+    const recordRef = push(ref(database, STOCK_PATH));
+
+    const record = normalizeRecord(data);
+
+    record.createdAt = new Date().toISOString();
+
+    await set(recordRef, record);
+
+    await writeHistory(
+        recordRef.key,
+        "SAVE",
+        record
+    );
+
+    return {
+        id: recordRef.key,
+        ...record
+    };
+}
+
+/* =========================================================
+   UPDATE COACH
+========================================================= */
+
+export async function firebaseUpdateCoach(id, data) {
+    requireAdmin();
+
+    if (!id) throw new Error("Record ID missing.");
+
+    const recordRef = ref(
+        database,
+        recordPath(id)
+    );
+
+    const snapshot = await get(recordRef);
+
+    if (!snapshot.exists()) {
+        throw new Error("Coach record not found.");
+    }
+
+    const oldRecord = snapshot.val();
+
+    if (
+        await isDuplicateStockCoach(
+            data.coachNo || oldRecord.coachNo,
+            id
+        )
+    ) {
+        throw new Error("Duplicate Coach Number.");
+    }
+
+    const updated = normalizeRecord(data, oldRecord);
+
+    await set(recordRef, updated);
+
+    await writeHistory(
+        id,
+        "UPDATE",
+        updated,
+        oldRecord
+    );
+
+    return {
+        id,
+        ...updated
+    };
+}
+
+/* =========================================================
+   MOVE COACH
+   Old Shop Date Out = Movement Date
+   New Shop Date Placed = Movement Date
+   Workshop In Date remains unchanged
+========================================================= */
+
+export async function firebaseMoveCoach(
+    id,
+    newShop,
+    movementDate = todayISO(),
+    newStatus = "",
+    newRemarks = ""
+) {
+    requireAdmin();
+
+    if (!id || !clean(newShop)) {
+        throw new Error("Coach and New Shop are required.");
+    }
+
+    const recordRef = ref(
+        database,
+        recordPath(id)
+    );
+
+    const snapshot = await get(recordRef);
+
+    if (!snapshot.exists()) {
+        throw new Error("Coach not found.");
+    }
+
+    const oldRecord = snapshot.val();
+
+    const oldVisit = {
+        ...(oldRecord.currentVisit || {}),
+        shop: oldRecord.currentShop || "",
+        dateOut: movementDate
+    };
+
+    const history = Array.isArray(oldRecord.history)
+        ? [...oldRecord.history]
+        : [];
 
     history.push({
         ...oldVisit,
-        shop: oldVisit.shop || record.currentShop || "",
-        dateOut: movementDate,
-        movementType,
-        recordedAt: new Date().toISOString()
+        movedAt: movementDate
     });
+
+    const newVisit = {
+        shop: clean(newShop),
+        datePlaced: movementDate,
+        dateIn: movementDate,
+        dateOut: "",
+        status: clean(newStatus),
+        remarks: clean(newRemarks)
+    };
+
+    const updated = {
+        ...oldRecord,
+        currentShop: clean(newShop),
+        currentVisit: newVisit,
+        history,
+        updatedAt: new Date().toISOString()
+    };
+
+    await set(recordRef, updated);
+
+    await writeHistory(
+        id,
+        "MOVE",
+        updated,
+        oldRecord
+    );
 
     return {
-        currentShop: newShop,
-        currentVisit: {
-            shop: newShop,
-            datePlaced: movementDate,
-            dateIn: movementDate,
-            dateOut: "",
-            status,
-            remarks
-        },
-        history,
-        updatedAt: new Date().toISOString(),
-        updatedBy: "Board Movement"
+        id,
+        ...updated
     };
 }
 
-/* ===================== BOARD-ONLY MOVE ===================== */
+/* =========================================================
+   DELETE COACH
+========================================================= */
 
-async function moveBoardOnly(item, target) {
+export async function firebaseDeleteCoach(id) {
     requireAdmin();
 
-    const result = await updateCoachPosition(
-        item.line,
-        item.position,
-        target.line,
-        target.position
+    if (!id) throw new Error("Record ID missing.");
+
+    const recordRef = ref(
+        database,
+        recordPath(id)
     );
 
-    alert(
-        result?.action === "SWAP"
-            ? "Board positions swapped successfully."
-            : "Board coach moved successfully."
-    );
+    const snapshot = await get(recordRef);
 
-    selectedCoach = null;
-    resetSelection();
-    await refreshBoard();
-    showResults();
-}
-
-/* ===================== MOVE / SWAP MODAL ===================== */
-
-function openMoveModal(item, target) {
-    const sourceEntry = findStockRecord(item.coachNo);
-
-    // Board-only coach can still move or swap on Board.
-    if (!sourceEntry) {
-        const confirmed = confirm(
-            "This coach has no matching Stock record.\n" +
-            "Only Board position will be changed. Continue?"
-        );
-
-        if (confirmed) {
-            moveBoardOnly(item, target).catch(error => {
-                console.error(error);
-                alert(error.message || "Board movement failed.");
-            });
-        }
-
-        return;
+    if (!snapshot.exists()) {
+        throw new Error("Coach not found.");
     }
 
-    const [stockId, record] = sourceEntry;
-    const shops = getStockShops();
+    const oldRecord = snapshot.val();
 
-    const statuses = getStockStatuses().length
-        ? getStockStatuses()
-        : ["IN SHOP", "UNDER REPAIR", "WAITING", "COMPLETED", "OUT"];
+    await writeHistory(
+        id,
+        "DELETE",
+        oldRecord
+    );
 
-    const shopOptions = shops.map(shop => `
-        <option value="${escapeHTML(shop)}">
-            ${escapeHTML(shop)}
-        </option>
-    `).join("");
+    await remove(recordRef);
 
-    const statusOptions = statuses.map(status => `
-        <option value="${escapeHTML(status)}">
-            ${escapeHTML(status)}
-        </option>
-    `).join("");
+    return true;
+}
 
-    const modal = document.createElement("div");
-    modal.id = "coachMoveModal";
+/* =========================================================
+   HISTORY
+========================================================= */
 
-    modal.innerHTML = `
-        <div id="coachMoveBox">
-            <div style="display:flex;justify-content:space-between;align-items:center">
-                <h2>MOVE / SWAP COACH</h2>
-                <button id="closeCoachMove" type="button">CLOSE</button>
-            </div>
-
-            <h3>Coach: ${escapeHTML(item.coachNo)}</h3>
-
-            <p>Current Stock Shop:
-                <strong>${escapeHTML(record.currentShop || "-")}</strong>
-            </p>
-
-            <label>NEW SHOP</label>
-            <select id="moveNewShop">
-                <option value="">Select New Shop</option>
-                ${shopOptions}
-            </select>
-
-            <label>MOVEMENT DATE</label>
-            <input id="moveDate" type="date" value="${todayISO()}">
-
-            <label>STATUS</label>
-            <select id="moveStatus">
-                <option value="">Select Status</option>
-                ${statusOptions}
-            </select>
-
-            <label>REMARKS</label>
-            <textarea id="moveRemarks" placeholder="Enter remarks"></textarea>
-
-            <div id="coachMoveButtons">
-                <button id="confirmCoachMove" type="button">CONFIRM MOVEMENT</button>
-            </div>
-        </div>
-    `;
-
-    document.body.appendChild(modal);
-
-    modal.querySelector("#closeCoachMove").onclick = () => modal.remove();
-
-    modal.addEventListener("click", event => {
-        if (event.target === modal) modal.remove();
-    });
-
-    modal.querySelector("#confirmCoachMove").onclick = async () => {
-        const newShop = clean(modal.querySelector("#moveNewShop").value);
-        const movementDate = clean(modal.querySelector("#moveDate").value);
-        const status = clean(modal.querySelector("#moveStatus").value);
-        const remarks = clean(modal.querySelector("#moveRemarks").value);
-
-        if (!newShop || !movementDate || !status) {
-            alert("Please select New Shop, Date and Status.");
-            return;
-        }
-
-        if (upper(newShop) === upper(record.currentShop)) {
-            alert("Please select a different Shop.");
-            return;
-        }
-
-        const button = modal.querySelector("#confirmCoachMove");
-        button.disabled = true;
-        button.textContent = "PLEASE WAIT...";
-
-        try {
-            requireAdmin();
-
-            // Check target Board coach and its Stock record.
-            const targetCoach = boardRecords.find(coach =>
-                clean(coach.line) === target.line &&
-                clean(coach.position) === target.position
-            );
-
-            const swappedStockEntry = targetCoach
-                ? findStockRecord(targetCoach.coachNo)
-                : null;
-
-            // Build a single Stock multipath update first.
-            const stockUpdates = {};
-
-            const sourceMovement = makeStockMovement(
-                record,
-                newShop,
-                movementDate,
-                status,
-                remarks,
-                targetCoach ? "BOARD SWAP" : "BOARD MOVE"
-            );
-
-            Object.entries(sourceMovement).forEach(([field, value]) => {
-                stockUpdates[`${STOCK_PATH}/${stockId}/${field}`] = value;
-            });
-
-            if (targetCoach && swappedStockEntry) {
-                const [otherId, otherRecord] = swappedStockEntry;
-
-                const otherShop = clean(record.currentShop);
-
-                if (otherShop) {
-                    const otherMovement = makeStockMovement(
-                        otherRecord,
-                        otherShop,
-                        movementDate,
-                        otherRecord.currentVisit?.status || "IN SHOP",
-                        "Swapped position on Board",
-                        "BOARD SWAP"
-                    );
-
-                    Object.entries(otherMovement).forEach(([field, value]) => {
-                        stockUpdates[`${STOCK_PATH}/${otherId}/${field}`] = value;
-                    });
-                }
-            }
-
-            // Keep originals for rollback if Board update fails.
-            const oldSourceRecord = { ...record };
-            const oldOtherRecord = swappedStockEntry
-                ? { ...swappedStockEntry[1] }
-                : null;
-
-            await update(ref(database), stockUpdates);
-
-            try {
-                const result = await updateCoachPosition(
-                    item.line,
-                    item.position,
-                    target.line,
-                    target.position
-                );
-
-                alert(
-                    result?.action === "SWAP"
-                        ? "Coach positions swapped. Board and available Stock records updated."
-                        : "Coach moved. Board and Stock updated."
-                );
-
-            } catch (boardError) {
-                // Attempt to restore Stock records if Board operation fails.
-                const rollback = {};
-
-                Object.entries(oldSourceRecord).forEach(([field, value]) => {
-                    rollback[`${STOCK_PATH}/${stockId}/${field}`] = value;
-                });
-
-                if (swappedStockEntry && oldOtherRecord) {
-                    const otherId = swappedStockEntry[0];
-
-                    Object.entries(oldOtherRecord).forEach(([field, value]) => {
-                        rollback[`${STOCK_PATH}/${otherId}/${field}`] = value;
-                    });
-                }
-
-                try {
-                    await update(ref(database), rollback);
-                } catch (rollbackError) {
-                    console.error("Stock rollback failed:", rollbackError);
-                    throw new Error(
-                        "Board movement failed and Stock rollback also failed. " +
-                        "Please check Board and Stock records manually."
-                    );
-                }
-
-                throw boardError;
-            }
-
-            modal.remove();
-            selectedCoach = null;
-            resetSelection();
-
-            await refreshBoard();
-            showResults();
-
-        } catch (error) {
-            console.error("Movement error:", error);
-
-            alert("Movement error: " + (error.message || "Unknown error"));
-
-            button.disabled = false;
-            button.textContent = "CONFIRM MOVEMENT";
-        }
+async function writeHistory(
+    id,
+    action,
+    record,
+    oldRecord = null
+) {
+    const data = {
+        recordId: id,
+        action,
+        coachNo: clean(record?.coachNo),
+        coachCode: clean(record?.coachCode),
+        currentShop: clean(record?.currentShop),
+        workshopInDate: clean(record?.workshopInDate),
+        currentVisit: record?.currentVisit || {},
+        time: new Date().toISOString(),
+        user: auth.currentUser?.uid || "UNKNOWN"
     };
+
+    if (oldRecord) {
+        data.oldShop = clean(oldRecord.currentShop);
+    }
+
+    await push(ref(database, HISTORY_PATH), data);
 }
 
-/* ===================== RESET SELECTION ===================== */
+export async function getStockHistory(id = "") {
+    const snapshot = await get(
+        ref(database, HISTORY_PATH)
+    );
 
-function resetSelection() {
-    const selection = document.getElementById("stockBoardSelection");
-    const changeButton = document.getElementById("changeStockShopBtn");
+    if (!snapshot.exists()) return [];
 
-    if (selection) selection.textContent = "No Coach Selected";
-    if (changeButton) changeButton.style.display = "none";
-}
+    const data = snapshot.val();
 
-/* ===================== ENTER / MOVE COACH ===================== */
-
-async function enterOrMoveCoach(target) {
-    if (!selectedCoach) return;
-
-    requireAdmin();
-
-    const item = selectedCoach;
-
-    // Stock-only coach: add it to Board.
-    if (item.source === "STOCK") {
-        const record = item.record || {};
-
-        const existingBoardCoach = findBoardCoach(item.coachNo);
-
-        if (existingBoardCoach) {
-            alert(
-                "This Coach is already on the Board at " +
-                existingBoardCoach.line + " / " +
-                existingBoardCoach.position
-            );
-            return;
-        }
-
-        const boardCoachNo = formatBoardCoachNo(item);
-        const coachCode = item.coachCode || record.coachCode || "";
-
-        await firebaseSaveCoach({
-            line: target.line,
-            position: target.position,
-            coachNo: boardCoachNo,
-            coachCode,
-            coachType: record.coachType || coachCode || "Not specified",
-            status: record.currentVisit?.status || record.status || "IN SHOP"
-        });
-
-        alert(
-            `Coach entered successfully.\nBoard Coach Number: ${boardCoachNo}`
+    return Object.entries(data)
+        .map(([key, value]) => ({
+            id: key,
+            ...value
+        }))
+        .filter(item => !id || item.recordId === id)
+        .sort((a, b) =>
+            String(b.time || "").localeCompare(
+                String(a.time || "")
+            )
         );
-
-        selectedCoach = null;
-        resetSelection();
-
-        await refreshBoard();
-        showResults();
-
-        return;
-    }
-
-    // Board coach: MOVE or SWAP.
-    if (
-        clean(item.line) === target.line &&
-        clean(item.position) === target.position
-    ) {
-        alert("This is already the Coach's position.");
-        return;
-    }
-
-    openMoveModal(item, target);
 }
 
-/* ===================== POSITION CLICK ===================== */
-
-function installPositionClick() {
-    document.addEventListener("click", async event => {
-        if (!selectedCoach) return;
-
-        const target = getTargetPosition(event.target);
-        if (!target) return;
-
-        event.preventDefault();
-        event.stopPropagation();
-        event.stopImmediatePropagation();
-
-        try {
-            await enterOrMoveCoach(target);
-        } catch (error) {
-            console.error("Coach Entry Error:", error);
-            alert(error.message || "Coach Entry failed.");
-        }
-    }, true);
-}
-
-/* ===================== REFRESH BOARD ===================== */
-
-async function refreshBoard() {
-    try {
-        boardRecords = await getAllCoaches() || [];
-    } catch (error) {
-        console.error("Board refresh error:", error);
-    }
-}
-
-/* ===================== STOCK LISTENER ===================== */
-
-function startStockListener() {
-    onValue(
-        ref(database, STOCK_PATH),
+export function listenStockHistory(callback) {
+    return onValue(
+        ref(database, HISTORY_PATH),
         snapshot => {
-            stockRecords = snapshot.exists() ? snapshot.val() : {};
-            showResults();
+            const data = snapshot.exists()
+                ? snapshot.val()
+                : {};
+
+            if (typeof callback === "function") {
+                callback(data);
+            }
+        }
+    );
+}
+
+/* =========================================================
+   DETENTION DAYS
+========================================================= */
+
+export function getDetentionDays(record) {
+    const placed =
+        record?.currentVisit?.datePlaced ||
+        record?.workshopInDate;
+
+    return dateDiff(placed);
+}
+
+/* =========================================================
+   SEARCH
+========================================================= */
+
+export async function searchStockCoach(keyword) {
+    const query = clean(keyword).toLowerCase();
+
+    const coaches = await getAllCoaches();
+
+    if (!query) return coaches;
+
+    return coaches.filter(coach => {
+        const searchable = [
+            coach.coachNo,
+            coach.coachCode,
+            coach.currentShop,
+            coach.workshopInDate,
+            coach.currentVisit?.status,
+            coach.currentVisit?.remarks
+        ].join(" ").toLowerCase();
+
+        return searchable.includes(query);
+    });
+}
+
+/* =========================================================
+   DATABASE CONNECTION STATUS
+========================================================= */
+
+export function listenStockDatabaseStatus(callback) {
+    return onValue(
+        ref(database, ".info/connected"),
+        snapshot => {
+            if (typeof callback === "function") {
+                callback(snapshot.val() === true);
+            }
         },
         error => {
-            console.error("Stock Listener Error:", error);
-            console.error("Check Firebase Database Rules.");
+            console.error("STOCK DATABASE STATUS:", error);
+            if (typeof callback === "function") {
+                callback(false);
+            }
         }
     );
 }
 
-/* ===================== BOARD LISTENER ===================== */
+/* =========================================================
+   EXPORT
+========================================================= */
 
-function startBoardListener() {
-    onValue(
-        ref(database, "coachBoard"),
-        async () => {
-            await refreshBoard();
-            showResults();
-        },
-        error => console.error("Board Listener Error:", error)
-    );
+export async function exportStock() {
+    return getAllStock();
 }
 
-/* ===================== START ===================== */
-
-async function startIntegration() {
-    if (integrationStarted) return;
-
-    integrationStarted = true;
-
-    installStyles();
-    hideOldBoardSearch();
-    createPanel();
-    installPositionClick();
-
-    await refreshBoard();
-
-    startStockListener();
-    startBoardListener();
-
-    console.log(
-        "MR CO-ORDINATION BOARD + COACH STOCK INTEGRATION VERSION 6.0 READY"
-    );
-}
-
-startIntegration();
+console.log(
+    "MR CO-ORDINATION COACH STOCK FIREBASE VERSION 1.0 READY"
+);
