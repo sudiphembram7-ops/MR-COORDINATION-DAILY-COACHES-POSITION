@@ -112,7 +112,7 @@ function coachKey(value) {
         .trim()
         .replace(/\s+/g, "")
         .replace(/\/C$/i, "")
-        .replace(/^(SER|SW|NR|ER|NE|WR|SR|EC|SE)/i, "");
+        .replace(/^(SER|SW|NR|ER|NE|WR|SR|EC|NW|SC|NF|ECO|SE)/i, "");
 }
 
 /* =========================================================
