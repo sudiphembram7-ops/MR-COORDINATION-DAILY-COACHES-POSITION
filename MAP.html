@@ -1,1 +1,461 @@
 
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#102b50">
+<title>MR CO-ORDINATION WORKSHOP MAP</title>
+
+<style>
+:root{
+ --navy:#102b50;
+ --blue:#1d5b91;
+ --gold:#e3b34f;
+ --bg:#edf2f7;
+ --ink:#17263c;
+ --green:#16834a;
+ --red:#c43b3b;
+}
+*{box-sizing:border-box}
+body{
+ margin:0;
+ font-family:Arial,sans-serif;
+ background:var(--bg);
+ color:var(--ink);
+}
+header{
+ background:linear-gradient(120deg,#102b50,#1d5b91);
+ color:white;
+ padding:18px 14px;
+ text-align:center;
+}
+header h2{margin:0;font-size:21px}
+header p{margin:6px 0 0;font-size:12px;letter-spacing:1px}
+.toolbar{
+ background:white;
+ padding:12px;
+ display:flex;
+ gap:8px;
+ flex-wrap:wrap;
+ position:sticky;
+ top:0;
+ z-index:10;
+ box-shadow:0 2px 8px #0001;
+}
+input{
+ flex:1;
+ min-width:190px;
+ padding:12px;
+ border:1px solid #ccd5df;
+ border-radius:8px;
+ font-size:15px;
+}
+button{
+ border:0;
+ border-radius:8px;
+ padding:11px 15px;
+ background:var(--navy);
+ color:white;
+ font-weight:bold;
+}
+.status{
+ padding:8px 13px;
+ font-size:12px;
+ background:#e5f4eb;
+ color:#167441;
+}
+.summary{
+ display:grid;
+ grid-template-columns:repeat(3,1fr);
+ gap:9px;
+ padding:12px;
+}
+.stat{
+ background:white;
+ padding:13px 5px;
+ border-radius:10px;
+ text-align:center;
+ box-shadow:0 2px 7px #0001;
+}
+.stat b{display:block;font-size:22px;color:var(--blue)}
+.stat span{font-size:11px;color:#64748b}
+main{padding:12px;max-width:1500px;margin:auto}
+.shop{
+ background:white;
+ margin-bottom:18px;
+ border-radius:12px;
+ overflow:hidden;
+ box-shadow:0 3px 12px #0001;
+}
+.shop-title{
+ background:var(--navy);
+ color:white;
+ padding:13px 15px;
+ display:flex;
+ justify-content:space-between;
+ align-items:center;
+ font-weight:bold;
+}
+.shop-title small{font-weight:normal;color:#d9e8fa}
+.lines{
+ padding:12px;
+ display:grid;
+ grid-template-columns:repeat(auto-fit,minmax(250px,1fr));
+ gap:12px;
+}
+.line{
+ border:1px solid #d8e0e9;
+ border-radius:10px;
+ overflow:hidden;
+ background:#f8fafc;
+}
+.line-title{
+ background:#dce8f4;
+ color:#173b61;
+ padding:9px 11px;
+ font-weight:bold;
+ display:flex;
+ justify-content:space-between;
+}
+.positions{
+ padding:10px;
+ display:grid;
+ grid-template-columns:repeat(2,minmax(0,1fr));
+ gap:9px;
+}
+.slot{
+ min-height:91px;
+ border:1px solid #d6dee8;
+ background:white;
+ border-radius:8px;
+ padding:7px;
+ position:relative;
+ text-align:center;
+}
+.slot-name{
+ font-size:11px;
+ font-weight:bold;
+ color:#52657a;
+ text-align:left;
+}
+.mini-coach{
+ margin:7px auto 5px;
+ width:90%;
+ height:28px;
+ border-radius:7px 7px 5px 5px;
+ background:linear-gradient(180deg,#f7fafc 0%,#cbd5e1 42%,#64748b 44%,#e2e8f0 54%,#94a3b8 100%);
+ border:1px solid #64748b;
+ box-shadow:0 4px 3px #0003;
+ position:relative;
+}
+.mini-coach:before,.mini-coach:after{
+ content:"";
+ position:absolute;
+ bottom:-4px;
+ width:8px;
+ height:5px;
+ background:#26384b;
+ border-radius:2px;
+}
+.mini-coach:before{left:15%}
+.mini-coach:after{right:15%}
+.windows{
+ position:absolute;
+ top:5px;
+ left:7px;
+ right:7px;
+ height:7px;
+ background:repeating-linear-gradient(90deg,#244967 0 9px,#d8e6ef 9px 12px);
+ border-radius:2px;
+}
+.coach-no{
+ font-size:12px;
+ font-weight:bold;
+ color:#102b50;
+ overflow-wrap:anywhere;
+}
+.coach-type{
+ font-size:10px;
+ color:#53677d;
+ margin-top:2px;
+}
+.free{
+ margin-top:18px;
+ color:var(--green);
+ font-size:12px;
+ font-weight:bold;
+}
+.slot.filled{border-color:#8ba8c5}
+.slot.highlight{
+ border:2px solid #e39b18;
+ background:#fff8df;
+ box-shadow:0 0 0 3px #e3b34f44;
+}
+.slot.highlight .mini-coach{
+ background:linear-gradient(180deg,#fff7d6,#e9bd50 45%,#8a621d 48%,#f5d98a 58%,#c28b28);
+}
+.no-result{
+ display:none;
+ padding:25px;
+ text-align:center;
+ color:#64748b;
+}
+footer{
+ text-align:center;
+ padding:20px;
+ color:#64748b;
+ font-size:11px;
+}
+@media(max-width:480px){
+ header h2{font-size:17px}
+ .lines{grid-template-columns:1fr}
+ .positions{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+</style>
+</head>
+
+<body>
+
+<header>
+ <h2>MR CO-ORDINATION DAILY COACH POSITION</h2>
+ <p>LILUAH WORKSHOP · MR CO-ORDINATION SECTION</p>
+</header>
+
+<div class="toolbar">
+ <input id="searchBox" type="search"
+ placeholder="Search Coach Number / Type / Line / Position">
+ <button onclick="clearSearch()">CLEAR</button>
+</div>
+
+<div class="status" id="connectionStatus">
+Connecting to Firebase...
+</div>
+
+<section class="summary">
+ <div class="stat"><b id="totalCount">0</b><span>TOTAL POSITION</span></div>
+ <div class="stat"><b id="occupiedCount">0</b><span>OCCUPIED</span></div>
+ <div class="stat"><b id="freeCount">0</b><span>FREE</span></div>
+</section>
+
+<main>
+ <div id="mapBoard"></div>
+ <div class="no-result" id="noResult">No matching coach found.</div>
+</main>
+
+<footer>
+MR CO-ORDINATION WORKSHOP MAP · FIREBASE LIVE BOARD
+</footer>
+
+<script type="module">
+import { database } from "./firebase-config.js";
+import {
+ ref, onValue
+} from "https://www.gstatic.com/firebasejs/11.0.2/firebase-database.js";
+
+const BOARD_PATH = "coachBoard";
+
+const SHOP_CONFIG = [
+ {
+  name:"N SHOP",
+  lines:["N2","N3","N5","N7","N8"],
+  positions:["H1","H2","H3","D3","D2","D1"]
+ },
+ {
+  name:"MR SCR SHOP",
+  lines:Array.from({length:14},(_,i)=>"SCR"+(i+9)),
+  positions:["H1","H2","D2","D1"]
+ },
+ {
+  name:"CR SHOP",
+  lines:Array.from({length:11},(_,i)=>"F"+(11-i)),
+  positions:["H","C","D"]
+ },
+ {
+  name:"M SHOP",
+  lines:["M2","M3","M4","M5","M6"],
+  positions:["H","C","D"]
+ },
+ {
+  name:"LIFTING BAY",
+  lines:["L9","L10"],
+  positions:["H","C","D"]
+ },
+ {
+  name:"J SHOP",
+  lines:["J1","J2","J3","J4","J5","J6","J7"],
+  positions:["H1","H2","D2","D1"]
+ }
+];
+
+const boardElement = document.getElementById("mapBoard");
+const searchBox = document.getElementById("searchBox");
+
+let boardData = {};
+let searchText = "";
+
+function clean(value){
+ return String(value ?? "").trim();
+}
+
+function escapeHTML(value){
+ return String(value ?? "").replace(/[&<>"']/g,char=>({
+  "&":"&amp;",
+  "<":"&lt;",
+  ">":"&gt;",
+  '"':"&quot;",
+  "'":"&#39;"
+ })[char]);
+}
+
+function renderBoard(){
+ let total=0;
+ let occupied=0;
+ let html="";
+
+ SHOP_CONFIG.forEach(shop=>{
+  let lineHTML="";
+
+  shop.lines.forEach(line=>{
+   let positionHTML="";
+
+   shop.positions.forEach(position=>{
+    total++;
+
+    const coach =
+     boardData?.[line]?.[position] || null;
+
+    const coachNo=clean(coach?.coachNo);
+    const coachType=clean(
+     coach?.coachType || coach?.coachCode
+    );
+    const status=clean(coach?.status);
+
+    const hasCoach=!!coachNo;
+    if(hasCoach) occupied++;
+
+    const searchable=[
+     line,position,shop.name,
+     coachNo,coachType,status,
+     coach?.coachCode
+    ].join(" ").toLowerCase();
+
+    const matched =
+     !searchText || searchable.includes(searchText);
+
+    const highlight =
+     searchText && hasCoach && matched;
+
+    const hide =
+     searchText && !matched;
+
+    positionHTML+=`
+     <div class="slot ${hasCoach?"filled":""}
+       ${highlight?'data-highlight="yes"':""}
+       style="${hide?"display:none":""}">
+       <div class="slot-name">${escapeHTML(position)}</div>
+
+       ${
+        hasCoach
+        ? `
+          <div class="mini-coach">
+           <div class="windows"></div>
+          </div>
+          <div class="coach-no">${escapeHTML(coachNo)}</div>
+          <div class="coach-type">
+           ${escapeHTML(coachType)}
+           ${status?" · "+escapeHTML(status):""}
+          </div>
+         `
+        : `<div class="free">FREE</div>`
+       }
+     </div>
+    `;
+   });
+
+   const lineHasMatch =
+    !searchText ||
+    positionHTML.includes('data-highlight="yes"') ||
+    shop.positions.some(position=>{
+     const c=boardData?.[line]?.[position];
+     return [
+      line,position,shop.name,
+      c?.coachNo,c?.coachType,c?.coachCode,c?.status
+     ].join(" ").toLowerCase().includes(searchText);
+    });
+
+   if(lineHasMatch){
+    lineHTML+=`
+     <section class="line">
+      <div class="line-title">
+       <span>${escapeHTML(line)}</span>
+       <small>${shop.positions.length} Positions</small>
+      </div>
+      <div class="positions">${positionHTML}</div>
+     </section>
+    `;
+   }
+  });
+
+  if(lineHTML){
+   html+=`
+    <section class="shop">
+     <div class="shop-title">
+      <span>${escapeHTML(shop.name)}</span>
+      <small>${shop.lines.length} Lines</small>
+     </div>
+     <div class="lines">${lineHTML}</div>
+    </section>
+   `;
+  }
+ });
+
+ boardElement.innerHTML=html;
+
+ document.getElementById("totalCount").textContent=total;
+ document.getElementById("occupiedCount").textContent=occupied;
+ document.getElementById("freeCount").textContent=total-occupied;
+
+ document.getElementById("noResult").style.display =
+  searchText && !html ? "block":"none";
+
+ if(searchText){
+  const found=boardElement.querySelectorAll(
+   '.slot.filled:not([style*="display: none"])'
+  );
+  if(found.length===0){
+   document.getElementById("noResult").style.display="block";
+  }
+ }
+}
+
+searchBox.addEventListener("input",()=>{
+ searchText=searchBox.value.trim().toLowerCase();
+ renderBoard();
+});
+
+window.clearSearch=function(){
+ searchBox.value="";
+ searchText="";
+ renderBoard();
+};
+
+onValue(
+ ref(database,BOARD_PATH),
+ snapshot=>{
+  boardData=snapshot.exists()?snapshot.val():{};
+  document.getElementById("connectionStatus").textContent=
+   "● Firebase Live Connected · Board Data Updated";
+  renderBoard();
+ },
+ error=>{
+  document.getElementById("connectionStatus").textContent=
+   "Firebase Error: "+error.message;
+  console.error(error);
+ }
+);
+</script>
+
+</body>
+</html>
+
