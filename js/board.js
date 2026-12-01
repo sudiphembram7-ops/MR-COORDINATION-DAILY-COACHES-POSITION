@@ -6838,6 +6838,33 @@ document.addEventListener(
     }
 );
 
+function filterCoachTypes() {
+    const search = document
+        .getElementById("coachTypeSearch")
+        .value.trim().toUpperCase();
+
+    const select = document.getElementById("modalCoachType");
+    const options = Array.from(select.options);
+
+    options.forEach(option => {
+        if (option.value === "") {
+            option.hidden = false;
+            return;
+        }
+
+        option.hidden = !option.text
+            .toUpperCase()
+            .includes(search);
+    });
+
+    if (
+        select.selectedOptions.length &&
+        select.selectedOptions[0].hidden
+    ) {
+        select.value = "";
+    }
+}
+
 
 /* =========================================================
    GLOBAL DEBUG
