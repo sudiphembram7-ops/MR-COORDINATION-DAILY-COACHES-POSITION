@@ -675,17 +675,27 @@
                     autocomplete="off">
 
                
-<label for="coachTypeSearch">Search Coach Type</label>
-<input
-    type="text"
-    id="coachTypeSearch"
-    placeholder="Search Coach Type..."
-    autocomplete="off"
-    oninput="filterCoachTypes()"
->
 
-<label for="modalCoachType">Coach Type</label>
-<select id="modalCoachType" required>
+<label for="coachTypeSearch" class="form-label fw-bold">
+    Search Coach Type
+</label>
+
+<input
+    type="search"
+    id="coachTypeSearch"
+    class="form-control mb-2"
+    placeholder="Type LW, WG, NMG, GS..."
+    autocomplete="off">
+
+<div
+    id="coachTypeResults"
+    class="list-group mb-3"
+    style="max-height:180px; overflow-y:auto;">
+</div>
+
+
+<select id="modalCoachType" class="form-select d-none" required>
+
     <option value="">Select Coach Type</option>
     <option>ART</option>
     <option>CE/AC2</option>
