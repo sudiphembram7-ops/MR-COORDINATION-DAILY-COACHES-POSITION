@@ -2549,6 +2549,8 @@ const PULL_OUT_DESTINATIONS = [
     "POWER CAR:POH",
     "POH:NOMINATION FOR MLR",
     "WIP:MLR:LHB"
+    "YARD:POH:LHB"
+    "YARD:POH:NON LHB"
 ];
 
 window.getPullOutDestinations = function () {
