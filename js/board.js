@@ -1586,38 +1586,83 @@ function initializeButtons() {
    STATUS IS OPTIONAL.
 ========================================================= */
 
+
 function initializeCoachEntryKeyboard() {
 
     const coachNo =
-        document.getElementById(
-            "modalCoachNo"
-        );
+        document.getElementById("modalCoachNo");
+
+    const coachTypeSearch =
+        document.getElementById("coachTypeSearch");
 
     const coachType =
-        document.getElementById(
-            "modalCoachType"
-        );
+        document.getElementById("modalCoachType");
 
     const status =
-        document.getElementById(
-            "modalStatus"
-        );
+        document.getElementById("modalStatus");
 
-
-    if (
-        !coachNo ||
-        !coachType ||
-        !status
-    ) {
-
-        console.warn(
-            "Coach entry keyboard fields not found."
-        );
-
+    if (!coachNo || !coachTypeSearch || !coachType || !status) {
+        console.warn("Coach keyboard fields missing.");
         return;
-
     }
 
+    coachNo.addEventListener("keydown", event => {
+
+        if (event.key !== "Enter") return;
+
+        event.preventDefault();
+
+        if (editingMode || returnMode || selectedPulledOutCoach)
+            return;
+
+        coachTypeSearch.focus();
+
+    });
+
+    coachTypeSearch.addEventListener("keydown", event => {
+
+        if (event.key !== "Enter") return;
+
+        event.preventDefault();
+
+        if (editingMode || returnMode || selectedPulledOutCoach)
+            return;
+
+        const typed = coachTypeSearch.value.trim().toUpperCase();
+
+        const exact = Array.from(coachType.options).find(
+            option => option.value.toUpperCase() === typed
+        );
+
+        if (exact) {
+            coachType.value = exact.value;
+        }
+
+        if (!coachType.value) {
+            coachTypeSearch.dispatchEvent(
+                new Event("input", { bubbles: true })
+            );
+            return;
+        }
+
+        status.focus();
+
+    });
+
+    status.addEventListener("keydown", event => {
+
+        if (event.key !== "Enter") return;
+
+        event.preventDefault();
+
+        if (editingMode || returnMode || selectedPulledOutCoach)
+            return;
+
+        saveCoach(event);
+
+    });
+
+}
 
     /* =====================================================
        COACH NO → COACH TYPE
