@@ -173,6 +173,7 @@ document.addEventListener(
 function initializeBoard() {
 
     initializeModal();
+    initializeCoachTypeSearch();
 
     initializeButtons();
 
@@ -6838,32 +6839,112 @@ document.addEventListener(
     }
 );
 
-function filterCoachTypes() {
-    const search = document
-        .getElementById("coachTypeSearch")
-        .value.trim().toUpperCase();
 
-    const select = document.getElementById("modalCoachType");
-    const options = Array.from(select.options);
+/* =========================================
+   COACH TYPE LIVE SEARCH
+   BOARD V15.6
+   IPHONE + DESKTOP
+========================================= */
 
-    options.forEach(option => {
-        if (option.value === "") {
-            option.hidden = false;
+function initializeCoachTypeSearch() {
+
+    const searchInput =
+        document.getElementById("coachTypeSearch");
+
+    const results =
+        document.getElementById("coachTypeResults");
+
+    const select =
+        document.getElementById("modalCoachType");
+
+    if (!searchInput || !results || !select) {
+        console.warn("Coach Type Search fields missing.");
+        return;
+    }
+
+    if (searchInput.dataset.searchReady === "true") return;
+
+    searchInput.dataset.searchReady = "true";
+
+    function renderResults() {
+
+        const query =
+            searchInput.value.trim().toUpperCase();
+
+        results.innerHTML = "";
+
+        const types = Array.from(select.options)
+            .map(option => option.value)
+            .filter(value => value !== "");
+
+        const matches = query
+            ? types.filter(type =>
+                type.toUpperCase().startsWith(query)
+            )
+            : types;
+
+        if (!matches.length) {
+            const empty = document.createElement("div");
+            empty.className = "list-group-item text-danger";
+            empty.textContent = "No Coach Type Found";
+            results.appendChild(empty);
             return;
         }
 
-        option.hidden = !option.text
-            .toUpperCase()
-            .includes(search);
+        matches.slice(0, 20).forEach(type => {
+
+            const button = document.createElement("button");
+
+            button.type = "button";
+            button.className =
+                "list-group-item list-group-item-action";
+
+            button.textContent = type;
+
+            button.addEventListener("pointerdown", event => {
+                event.preventDefault();
+            });
+
+            button.addEventListener("click", () => {
+
+                select.value = type;
+
+                select.dispatchEvent(
+                    new Event("change", { bubbles: true })
+                );
+
+                searchInput.value = type;
+                results.innerHTML = "";
+
+                searchInput.focus();
+            });
+
+            results.appendChild(button);
+
+        });
+    }
+
+    searchInput.addEventListener("input", renderResults);
+
+    searchInput.addEventListener("focus", renderResults);
+
+    select.addEventListener("change", () => {
+        searchInput.value = select.value;
     });
 
-    if (
-        select.selectedOptions.length &&
-        select.selectedOptions[0].hidden
-    ) {
-        select.value = "";
+    const modal = document.getElementById("coachModal");
+
+    if (modal) {
+        modal.addEventListener("shown.bs.modal", () => {
+            searchInput.value = select.value || "";
+            results.innerHTML = "";
+        });
     }
+
+    console.log("COACH TYPE LIVE SEARCH READY");
+
 }
+
 
 
 /* =========================================================
