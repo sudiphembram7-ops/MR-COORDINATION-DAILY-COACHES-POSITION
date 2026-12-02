@@ -2548,14 +2548,8 @@ const PULL_OUT_DESTINATIONS = [
     "POH:NOMINATION:CONV:RCC/NMG",
     "POWER CAR:POH",
     "POH:NOMINATION FOR MLR",
-    "WIP:MLR:LHB",
-    "YARD:POH:LHB",
-    "YARD:POH:NON LHB",
-    "YARD:NPO",
-    "AW/FINAL CONDEMN COACHES",
-    "SURPLUS COACHES",
-    "NPO:PAINT SHOP"
-  
+    "WIP:MLR:LHB"
+    
 ];
 
 window.getPullOutDestinations = function () {
