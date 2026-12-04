@@ -23,6 +23,255 @@ let unsubscribeRecords=null;
 
 const recordsRef=ref(database,DB_PATH);
 const $=id=>document.getElementById(id);
+/* ==========================================
+   COACH TYPE LIVE SEARCH
+   MR COACH STOCK
+   iPhone + iPad + Desktop
+========================================== */
+
+const COACH_TYPES = [
+ "ART",
+ "CE/AC2",
+ "GS",
+ "GSLRD",
+ "GSLRD/C",
+ "GSRD",
+ "GSRD/C",
+ "LS5",
+ "LSLRD",
+ "LSLRDAA",
+ "LVPH",
+ "LWACCN",
+ "LWACCN2",
+ "LWACCNA",
+ "LWACCNE",
+ "LWACCW",
+ "LWACCW2",
+ "LWFAC",
+ "LWFAC2",
+ "LWCBAC",
+ "LWFCWAC",
+ "LWFCZAC",
+ "LWLRRM",
+ "LWLRRM2",
+ "LWLRRMA",
+ "LWS",
+ "LWSCN",
+ "LWSCN1",
+ "LWSCNA",
+ "LWSCNAA",
+ "LWSCZ",
+ "LWSCZAC",
+ "MWGACCN",
+ "MWGSCN",
+ "NMG",
+ "NMGH",
+ "NMGHS",
+ "NMGHSR",
+ "RA",
+ "RA/AC",
+ "RCC",
+ "RE",
+ "RS",
+ "RT",
+ "SGS",
+ "SGS/C",
+ "TSDTC",
+ "TSMC",
+ "TSMC2",
+ "TSTC",
+ "TSTCEC",
+ "VPH",
+ "VPU",
+ "VPUH",
+ "VPUHX",
+ "WGS",
+ "WGS/C",
+ "WGACCN",
+ "WGACCN/C",
+ "WGACCW",
+ "WGACCW/C",
+ "WGCB",
+ "WGCB/C",
+ "WGCBAC",
+ "WGCBAC/C",
+ "WGCWNA",
+ "WGCWNA/C",
+ "WGFCWAC",
+ "WGFAC",
+ "WGFAC2",
+ "WGSCN",
+ "WGSCN/C",
+ "WGSCZ",
+ "WGSCZ/C",
+ "WGSCZAC"
+];
+
+const coachSearch = $("coachCodeSearch");
+const coachCodeHidden = $("coachCode");
+const coachResults = $("coachCodeResults");
+
+let coachSearchIndex = -1;
+
+function selectCoachType(type) {
+
+    coachSearch.value = type;
+    coachCodeHidden.value = type;
+
+    coachResults.style.display = "none";
+    coachSearchIndex = -1;
+}
+
+function renderCoachTypeResults(keyword = "") {
+
+    if (!coachSearch || !coachResults) return;
+
+    const query = keyword.trim().toUpperCase();
+
+    const filtered = COACH_TYPES.filter(type =>
+        type.toUpperCase().includes(query)
+    );
+
+    coachResults.innerHTML = "";
+    coachSearchIndex = -1;
+
+    if (!filtered.length) {
+
+        const empty = document.createElement("div");
+
+        empty.className = "coach-search-empty";
+        empty.textContent = "No Coach Type Found";
+
+        coachResults.appendChild(empty);
+        coachResults.style.display = "block";
+
+        return;
+    }
+
+    filtered.forEach(type => {
+
+        const option = document.createElement("div");
+
+        option.className = "coach-search-option";
+        option.textContent = type;
+
+        option.addEventListener("click", () => {
+            selectCoachType(type);
+        });
+
+        coachResults.appendChild(option);
+    });
+
+    coachResults.style.display = "block";
+}
+
+if (coachSearch && coachCodeHidden && coachResults) {
+
+    coachSearch.addEventListener("input", () => {
+
+        // User must select a valid Coach Type
+        coachCodeHidden.value = "";
+
+        renderCoachTypeResults(coachSearch.value);
+    });
+
+    coachSearch.addEventListener("focus", () => {
+
+        renderCoachTypeResults(coachSearch.value);
+    });
+
+    coachSearch.addEventListener("keydown", event => {
+
+        const options = coachResults.querySelectorAll(
+            ".coach-search-option"
+        );
+
+        if (event.key === "ArrowDown") {
+
+            event.preventDefault();
+
+            if (coachResults.style.display !== "block") {
+                renderCoachTypeResults(coachSearch.value);
+            }
+
+            if (!options.length) return;
+
+            coachSearchIndex = Math.min(
+                coachSearchIndex + 1,
+                options.length - 1
+            );
+
+            options.forEach((item, index) => {
+                item.classList.toggle(
+                    "selected",
+                    index === coachSearchIndex
+                );
+            });
+
+            options[coachSearchIndex].scrollIntoView({
+                block: "nearest"
+            });
+        }
+
+        else if (event.key === "ArrowUp") {
+
+            event.preventDefault();
+
+            if (!options.length) return;
+
+            coachSearchIndex = Math.max(
+                coachSearchIndex - 1,
+                0
+            );
+
+            options.forEach((item, index) => {
+                item.classList.toggle(
+                    "selected",
+                    index === coachSearchIndex
+                );
+            });
+
+            options[coachSearchIndex].scrollIntoView({
+                block: "nearest"
+            });
+        }
+
+        else if (event.key === "Enter") {
+
+            if (
+                coachResults.style.display === "block" &&
+                options.length
+            ) {
+                event.preventDefault();
+
+                const selected = coachSearchIndex >= 0
+                    ? options[coachSearchIndex]
+                    : options.length === 1
+                        ? options[0]
+                        : null;
+
+                if (selected) {
+                    selectCoachType(selected.textContent);
+                }
+            }
+        }
+
+        else if (event.key === "Escape") {
+
+            coachResults.style.display = "none";
+        }
+    });
+
+    document.addEventListener("click", event => {
+
+        if (
+            !coachSearch.contains(event.target) &&
+            !coachResults.contains(event.target)
+        ) {
+            coachResults.style.display = "none";
+        }
+    });
+}
 
 const canEdit=()=>currentRole==="ADMIN";
 
