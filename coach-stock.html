@@ -453,5 +453,53 @@ if(modal)modal.style.display="none";
 };
 </script>
 <script type="module" src="js/coach-stock.js"></script>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+
+    const search = document.getElementById("shopSearch");
+    const shop = document.getElementById("shop");
+
+    if (!search || !shop) return;
+
+    const originalOptions = Array.from(shop.options).map(option => ({
+        text: option.text,
+        value: option.value
+    }));
+
+    search.addEventListener("input", function () {
+
+        const keyword = search.value.trim().toLowerCase();
+
+        shop.innerHTML = "";
+
+        originalOptions.forEach(item => {
+
+            if (
+                item.value === "" ||
+                item.text.toLowerCase().includes(keyword)
+            ) {
+                const option = document.createElement("option");
+                option.text = item.text;
+                option.value = item.value;
+
+                shop.appendChild(option);
+            }
+        });
+
+        if (keyword === "") {
+            shop.value = "";
+        }
+
+    });
+
+    shop.addEventListener("change", function () {
+        search.value = shop.value
+            ? shop.options[shop.selectedIndex].text
+            : "";
+    });
+
+});
+</script>
 </body>
 </html>
