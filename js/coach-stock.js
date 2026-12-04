@@ -794,3 +794,129 @@ window.closeModal=id=>{
 /* INITIALIZATION */
 $("workshopFirstInDate").value=todayDate();
 $("moveDate").value=todayDate();
+
+
+/* =========================================
+   SHOP LIVE SEARCH
+   Existing Select + Firebase Compatible
+========================================= */
+
+const shopSearch = document.getElementById("shopSearch");
+const shopSelect = document.getElementById("shop");
+
+if (shopSearch && shopSelect) {
+
+    const shopOptions = Array.from(shopSelect.options)
+        .filter(option => option.value !== "")
+        .map(option => option.textContent.trim());
+
+    // Search dropdown
+    const shopResults = document.createElement("div");
+    shopResults.id = "shopSearchResults";
+
+    Object.assign(shopResults.style, {
+        display: "none",
+        position: "absolute",
+        top: "100%",
+        left: "0",
+        width: "100%",
+        maxHeight: "240px",
+        overflowY: "auto",
+        background: "#fff",
+        border: "1px solid #cbd5e1",
+        borderRadius: "8px",
+        zIndex: "3000",
+        boxShadow: "0 6px 16px rgba(0,0,0,.15)"
+    });
+
+    shopSearch.parentElement.style.position = "relative";
+    shopSearch.parentElement.appendChild(shopResults);
+
+    function renderShopResults(keyword = "") {
+        const search = keyword.trim().toLowerCase();
+
+        const matches = shopOptions.filter(shop =>
+            shop.toLowerCase().includes(search)
+        );
+
+        shopResults.innerHTML = "";
+
+        if (!matches.length) {
+            shopResults.innerHTML =
+                '<div style="padding:12px;color:#bd3030;">No Shop Found</div>';
+        } else {
+            matches.forEach(shop => {
+                const item = document.createElement("div");
+
+                item.textContent = shop;
+
+                Object.assign(item.style, {
+                    padding: "12px",
+                    cursor: "pointer",
+                    borderBottom: "1px solid #edf0f4",
+                    fontSize: "14px"
+                });
+
+                item.addEventListener("mouseenter", () => {
+                    item.style.background = "#eaf3ff";
+                });
+
+                item.addEventListener("mouseleave", () => {
+                    item.style.background = "#fff";
+                });
+
+                item.addEventListener("click", () => {
+                    shopSelect.value = shop;
+                    shopSearch.value = shop;
+                    shopResults.style.display = "none";
+
+                    // Trigger existing select listeners
+                    shopSelect.dispatchEvent(
+                        new Event("change", { bubbles: true })
+                    );
+                });
+
+                shopResults.appendChild(item);
+            });
+        }
+
+        shopResults.style.display = "block";
+    }
+
+    shopSearch.addEventListener("focus", () => {
+        renderShopResults(shopSearch.value);
+    });
+
+    shopSearch.addEventListener("input", () => {
+        // Clear old selection until a result is selected
+        shopSelect.value = "";
+        renderShopResults(shopSearch.value);
+    });
+
+    shopSearch.addEventListener("keydown", event => {
+        if (event.key === "Escape") {
+            shopResults.style.display = "none";
+        }
+
+        if (event.key === "Enter") {
+            const first = shopResults.querySelector("div");
+
+            if (first && first.textContent !== "No Shop Found") {
+                event.preventDefault();
+                first.click();
+            }
+        }
+    });
+
+    document.addEventListener("click", event => {
+        if (!shopSearch.parentElement.contains(event.target)) {
+            shopResults.style.display = "none";
+        }
+    });
+
+    // Keep search text synchronized when select changes elsewhere
+    shopSelect.addEventListener("change", () => {
+        shopSearch.value = shopSelect.value;
+    });
+}
+
