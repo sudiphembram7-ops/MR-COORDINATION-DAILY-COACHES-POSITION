@@ -74,6 +74,57 @@ footer{text-align:center;color:#8491a3;font-size:10px;padding:8px}
 #userEmail {
     display: none !important;
 }
+/* =================================
+   COACH TYPE LIVE SEARCH
+================================= */
+
+.coach-type-field {
+    position: relative;
+}
+
+#coachCodeSearch {
+    width: 100%;
+    padding: 11px 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    font-size: 16px;
+    background: #fff;
+}
+
+.coach-search-results {
+    display: none;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    width: 100%;
+    max-height: 240px;
+    overflow-y: auto;
+    background: #fff;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    z-index: 2000;
+    box-shadow: 0 6px 16px rgba(0,0,0,.15);
+}
+
+.coach-search-option {
+    padding: 12px 14px;
+    cursor: pointer;
+    font-size: 14px;
+    border-bottom: 1px solid #edf0f4;
+}
+
+.coach-search-option:hover,
+.coach-search-option.selected {
+    background: #eaf3ff;
+    color: #0756a5;
+    font-weight: bold;
+}
+
+.coach-search-empty {
+    padding: 12px;
+    color: #bd3030;
+}
+
 </style>
 </head>
 
@@ -145,8 +196,12 @@ footer{text-align:center;color:#8491a3;font-size:10px;padding:8px}
 <label>COACH NUMBER *</label>
 <input id="coachNo" required placeholder="Enter Coach Number">
 </div>
-<div class="field">
-    <label for="coachCodeSearch">COACH TYPE *</label>
+
+<div class="field coach-type-field">
+
+    <label for="coachCodeSearch">
+        COACH TYPE *
+    </label>
 
     <input
         type="text"
@@ -162,93 +217,14 @@ footer{text-align:center;color:#8491a3;font-size:10px;padding:8px}
         name="coachCode"
         required
     >
-    <option value="">Select Coach Type</option>
 
-    <option>ART</option>
-    <option>CE/AC2</option>
-    <option>GS</option>
-    <option>GSLRD</option>
-    <option>GSLRD/C</option>
-    <option>GSRD</option>
-    <option>GSRD/C</option>
+    <div
+        id="coachCodeResults"
+        class="coach-search-results">
+    </div>
 
-    <option>LS5</option>
-    <option>LSLRD</option>
-    <option>LSLRDAA</option>
-    <option>LVPH</option>
+</div>
 
-    <option>LWACCN</option>
-    <option>LWACCN2</option>
-    <option>LWACCNA</option>
-    <option>LWACCNE</option>
-    <option>LWACCW</option>
-    <option>LWACCW2</option>
-     <option>LWFAC</option>
-    <option>LWFAC2</option>
-    <option>LWCBAC</option>
-    <option>LWFCWAC</option>
-    <option>LWFCZAC</option>
-    <option>LWLRRM</option>
-    <option>LWLRRM2</option>
-    <option>LWLRRMA</option>
-    <option>LWS</option>
-    <option>LWSCN</option>
-    <option>LWSCN1</option>
-    <option>LWSCNA</option>
-    <option>LWSCNAA</option>
-    <option>LWSCZ</option>
-    <option>LWSCZAC</option>
-
-    <option>MWGACCN</option>
-    <option>MWGSCN</option>
-
-    <option>NMG</option>
-    <option>NMGH</option>
-    <option>NMGHS</option>
-    <option>NMGHSR</option>
-
-    <option>RA</option>
-    <option>RA/AC</option>
-    <option>RCC</option>
-    <option>RE</option>
-    <option>RS</option>
-    <option>RT</option>
-
-    <option>SGS</option>
-    <option>SGS/C</option>
-
-    <option>TSDTC</option>
-    <option>TSMC</option>
-    <option>TSMC2</option>
-    <option>TSTC</option>
-    <option>TSTCEC</option>
-
-    <option>VPH</option>
-    <option>VPU</option>
-    <option>VPUH</option>
-    <option>VPUHX</option>
-
-    <option>WGS</option>
-    <option>WGS/C</option>
-    <option>WGACCN</option>
-    <option>WGACCN/C</option>
-    <option>WGACCW</option>
-    <option>WGACCW/C</option>
-    <option>WGCB</option>
-     <option>WGCB/C</option>
-    <option>WGCBAC</option>
-     <option>WGCBAC/C</option>
-    <option>WGCWNA</option>
-    <option>WGCWNA/C</option>
-    <option>WGFCWAC</option>
-    <option>WGFAC</option>
-    <option>WGFAC2</option>
-    <option>WGSCN</option>
-    <option>WGSCN/C</option>
-    <option>WGSCZ</option>
-    <option>WGSCZ/C</option>
-    <option>WGSCZAC</option>
-</select>
 
 </div>
 
