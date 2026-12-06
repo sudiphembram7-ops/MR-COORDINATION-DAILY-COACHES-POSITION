@@ -1,0 +1,373 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MR CO-ORDINATION | LILUAH WORKSHOP</title>
+
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;
+ background:#061a39;
+ color:white;
+ font-family:Arial,sans-serif;
+}
+header{
+ background:linear-gradient(110deg,#041938,#0e4485);
+ padding:15px;
+ display:flex;
+ justify-content:space-between;
+ align-items:center;
+ border-bottom:3px solid #d9b51d;
+ gap:10px;
+}
+.logo{font-weight:bold;font-size:14px}
+.logo small{display:block;color:#ffd21c}
+.heading{text-align:center;font-size:clamp(17px,3vw,34px);font-weight:900}
+.heading span{display:block;color:#ffda00}
+.slogan{text-align:right;font-style:italic}
+.toolbar{
+ display:flex;
+ justify-content:center;
+ flex-wrap:wrap;
+ gap:8px;
+ padding:12px;
+ background:#0a2a55;
+}
+button{
+ background:#123e70;
+ color:white;
+ border:1px solid #7897bd;
+ border-radius:8px;
+ padding:10px 14px;
+ font-weight:bold;
+ cursor:pointer;
+}
+button:hover,button.active{
+ background:#ffd21c;
+ color:#10213b;
+}
+.hero{position:relative;overflow:hidden}
+.image-wrap{position:relative;overflow:hidden}
+#plan{
+ width:100%;
+ display:block;
+ transform-origin:center;
+ transition:transform .25s;
+}
+.hotspot{
+ position:absolute;
+ border:2px solid transparent;
+ background:transparent;
+ border-radius:7px;
+}
+.hotspot:hover{
+ border-color:#ffe34c;
+ background:#ffe34c33;
+}
+.features{
+ position:absolute;
+ left:10px;
+ bottom:10px;
+ background:#061d42ed;
+ border:1px solid #365a86;
+ border-radius:10px;
+ padding:10px;
+ font-size:13px;
+ line-height:1.7;
+ font-weight:bold;
+}
+.features b{color:#ffda00}
+#info{
+ position:absolute;
+ right:12px;
+ bottom:12px;
+ width:min(300px,45%);
+ background:#061d42ed;
+ border:1px solid #e8c329;
+ border-radius:12px;
+ padding:12px;
+ display:none;
+}
+#info h3{color:#ffda00;margin:0 0 7px}
+#info p{font-size:13px;line-height:1.5;margin:0}
+.virtual{
+ background:linear-gradient(90deg,#061a39,#0c3c78);
+ padding:15px;
+ display:flex;
+ align-items:center;
+ gap:15px;
+ overflow-x:auto;
+}
+.vtitle{
+ min-width:130px;
+ text-align:center;
+ font-weight:bold;
+ font-size:19px;
+}
+.vtitle strong{display:block;font-size:35px}
+.tiles{display:flex;gap:10px}
+.tile{
+ min-width:145px;
+ border:2px solid #7897bd;
+ border-radius:10px;
+ overflow:hidden;
+ text-align:center;
+ cursor:pointer;
+ background:#071b37;
+}
+.tile img{width:100%;height:75px;object-fit:cover}
+.tile span{display:block;padding:8px;font-weight:bold}
+.note{
+ padding:12px;
+ color:#a9c0df;
+ font-size:11px;
+}
+@media(max-width:700px){
+ header{padding:9px}
+ .logo{font-size:10px}
+ .slogan{display:none}
+ .toolbar button{font-size:11px;padding:8px}
+ .features{font-size:9px;padding:6px}
+ .virtual{padding:9px}
+ .tile{min-width:115px}
+ .tile img{height:58px}
+ #info{font-size:11px}
+}
+</style>
+</head>
+
+<body>
+
+<header>
+ <div class="logo">
+  🚆 INDIAN RAILWAYS
+  <small>MR CO-ORDINATION</small>
+ </div>
+
+ <div class="heading">
+  MR CO-ORDINATION
+  <span>LILUAH WORKSHOP</span>
+ </div>
+
+ <div class="slogan">
+  Together for a<br>Better Tomorrow
+ </div>
+</header>
+
+<div class="toolbar">
+ <button onclick="resetView()">Aerial View</button>
+ <button onclick="zoomIn()">＋ Zoom In</button>
+ <button onclick="zoomOut()">－ Zoom Out</button>
+ <button id="rotateBtn" onclick="toggleRotate()">360° Spin</button>
+ <button onclick="fullScreen()">⛶ Fullscreen</button>
+ <button onclick="toggleShops()">Shop Details</button>
+</div>
+
+<section class="hero" id="hero">
+ <div class="image-wrap">
+
+  <img id="plan"
+       src="workshop-layout.jpg"
+       alt="Liluah Workshop Layout">
+
+  <!-- SHOP CLICK AREAS -->
+
+  <button class="hotspot"
+   style="left:7%;top:17%;width:19%;height:13%"
+   onclick="showShop('N SHOP','North Shop Area')"></button>
+
+  <button class="hotspot"
+   style="left:7%;top:30%;width:18%;height:11%"
+   onclick="showShop('T SHOP','T Shop Area')"></button>
+
+  <button class="hotspot"
+   style="left:5%;top:43%;width:13%;height:10%"
+   onclick="showShop('BTC','BTC Block Area')"></button>
+
+  <button class="hotspot"
+   style="left:6%;top:54%;width:13%;height:9%"
+   onclick="showShop('BIO-TANK','Bio Tank Area')"></button>
+
+  <button class="hotspot"
+   style="left:3%;top:65%;width:17%;height:11%"
+   onclick="showShop('MR SERVICE BUILDING','MR Service Building Area')"></button>
+
+  <button class="hotspot"
+   style="left:75%;top:24%;width:20%;height:12%"
+   onclick="showShop('CR SHOP','CR Shop Area')"></button>
+
+  <button class="hotspot"
+   style="left:69%;top:37%;width:10%;height:9%"
+   onclick="showShop('POWER CAR','Power Car Area')"></button>
+
+  <button class="hotspot"
+   style="left:77%;top:36%;width:16%;height:18%"
+   onclick="showShop('WHEEL SHOP','Wheel Shop K Area')"></button>
+
+  <button class="hotspot"
+   style="left:70%;top:42%;width:9%;height:13%"
+   onclick="showShop('ROLLING BEARING','Rolling Bearing Section')"></button>
+
+  <button class="hotspot"
+   style="left:87%;top:40%;width:10%;height:13%"
+   onclick="showShop('WIP / E SHOP','WIP and E Shop Area')"></button>
+
+  <button class="hotspot"
+   style="left:42%;top:67%;width:13%;height:17%"
+   onclick="showShop('J SHOP','J Shop and Bahar Line Office')"></button>
+
+  <button class="hotspot"
+   style="left:84%;top:67%;width:14%;height:13%"
+   onclick="showShop('L SHOP','L Shop Area')"></button>
+
+  <button class="hotspot"
+   style="left:21%;top:34%;width:47%;height:18%"
+   onclick="showShop('TRAVERSER','Yard Working Track Section')"></button>
+
+  <div class="features">
+   <b>KEY FEATURES</b><br>
+   ✔ 3D Layout View<br>
+   ✔ Interactive Shop Map<br>
+   ✔ Zoom & Fullscreen<br>
+   ✔ Shop-wise Details
+  </div>
+
+  <div id="info">
+   <h3 id="infoTitle"></h3>
+   <p id="infoText"></p>
+  </div>
+
+ </div>
+</section>
+
+<section class="virtual">
+
+ <div class="vtitle">
+  <strong>360°</strong>
+  VIRTUAL TOUR
+ </div>
+
+ <div class="tiles">
+
+  <div class="tile" onclick="selectView('Aerial View')">
+   <img src="workshop-layout.jpg">
+   <span>Aerial View</span>
+  </div>
+
+  <div class="tile" onclick="selectView('N Shop Area')">
+   <img src="workshop-layout.jpg">
+   <span>N Shop Area</span>
+  </div>
+
+  <div class="tile" onclick="selectView('M Shop Area')">
+   <img src="workshop-layout.jpg">
+   <span>M Shop Area</span>
+  </div>
+
+  <div class="tile" onclick="selectView('J Shop Area')">
+   <img src="workshop-layout.jpg">
+   <span>J Shop Area</span>
+  </div>
+
+  <div class="tile" onclick="selectView('Wheel Shop')">
+   <img src="workshop-layout.jpg">
+   <span>Wheel Shop</span>
+  </div>
+
+  <div class="tile" onclick="selectView('L Shop Area')">
+   <img src="workshop-layout.jpg">
+   <span>L Shop Area</span>
+  </div>
+
+ </div>
+</section>
+
+<div class="note">
+ MR CO-ORDINATION WORKING AREA
+ LILUAH WORKSHOP
+ <br>
+ Concept layout based on supplied workshop image.
+</div>
+
+<script>
+let zoom=1;
+let angle=0;
+let spinning=false;
+let shopsVisible=true;
+
+const plan=document.getElementById("plan");
+
+function applyView(){
+ plan.style.transform=
+ `scale(${zoom}) rotate(${angle}deg)`;
+}
+
+function zoomIn(){
+ zoom=Math.min(2.3,zoom+0.15);
+ applyView();
+}
+
+function zoomOut(){
+ zoom=Math.max(1,zoom-0.15);
+ applyView();
+}
+
+function resetView(){
+ zoom=1;
+ angle=0;
+ spinning=false;
+ applyView();
+ document.getElementById("rotateBtn")
+ .classList.remove("active");
+}
+
+function toggleRotate(){
+ spinning=!spinning;
+ document.getElementById("rotateBtn")
+ .classList.toggle("active",spinning);
+}
+
+function fullScreen(){
+ const hero=document.getElementById("hero");
+ if(!document.fullscreenElement){
+  hero.requestFullscreen?.();
+ }else{
+  document.exitFullscreen?.();
+ }
+}
+
+function showShop(name,details){
+ document.getElementById("infoTitle").innerText=name;
+ document.getElementById("infoText").innerText=details;
+ document.getElementById("info").style.display="block";
+}
+
+function toggleShops(){
+ shopsVisible=!shopsVisible;
+ document.querySelectorAll(".hotspot")
+ .forEach(x=>{
+  x.style.display=shopsVisible?"block":"none";
+ });
+}
+
+function selectView(name){
+ showShop(name,"Selected Workshop View");
+ zoom=name==="Aerial View"?1:1.35;
+ applyView();
+}
+
+function animate(){
+ if(spinning){
+  angle=(angle+0.15)%360;
+  applyView();
+ }
+ requestAnimationFrame(animate);
+}
+animate();
+</script>
+
+</body>
+</html>
