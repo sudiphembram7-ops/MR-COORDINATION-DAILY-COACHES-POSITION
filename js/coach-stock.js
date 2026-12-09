@@ -23,6 +23,20 @@ let unsubscribeRecords=null;
 
 const recordsRef=ref(database,DB_PATH);
 const $=id=>document.getElementById(id);
+
+/* =========================================
+   CURRENT SHOP SYNC FIX
+   Board + Coach Stock
+========================================= */
+
+function getCurrentShop(record) {
+    return String(
+        record?.currentVisit?.shop ||
+        record?.currentShop ||
+        ""
+    ).trim();
+}
+
 /* ==========================================
    COACH TYPE LIVE SEARCH
    MR COACH STOCK
@@ -404,76 +418,100 @@ function startDatabaseListener(){
 startDatabaseListener();
 
 /* DASHBOARD */
-function updateDashboard(){
- const records=Object.values(coachRecords);
- const total=records.length;
 
- const completed=records.filter(r=>
-  getStatus(r.currentVisit?.status).toUpperCase()==="COMPLETED"
- ).length;
+function updateDashboard() {
 
- $("totalCoaches").textContent=total;
- $("totalShops").textContent=new Set(
-  records.map(r=>r.currentShop).filter(Boolean)
- ).size;
- $("completedCoaches").textContent=completed;
- $("pendingCoaches").textContent=total-completed;
+    const records = Object.values(coachRecords);
+    const total = records.length;
+
+    const completed = records.filter(r =>
+        getStatus(r.currentVisit?.status).toUpperCase() === "COMPLETED"
+    ).length;
+
+    $("totalCoaches").textContent = total;
+
+    $("totalShops").textContent = new Set(
+        records.map(r => getCurrentShop(r)).filter(Boolean)
+    ).size;
+
+    $("completedCoaches").textContent = completed;
+    $("pendingCoaches").textContent = total - completed;
 }
+
 
 /* TABLE */
-function renderTable(){
- if(!recordsLoaded)return;
 
- const keyword=$("searchInput").value.trim().toLowerCase();
- const selectedShop=$("shopFilter").value;
+function renderTable() {
 
- const filtered=Object.entries(coachRecords).filter(([id,r])=>{
-  const v=r.currentVisit||{};
-  const searchable=[
-   r.coachNo,r.coachCode,r.currentShop,
-   getStatus(v.status),v.remarks,r.workshopInDate
-  ].join(" ").toLowerCase();
+    if (!recordsLoaded) return;
 
-  return searchable.includes(keyword)&&
-   (!selectedShop||r.currentShop===selectedShop);
- }).sort((a,b)=>(a[1].order||0)-(b[1].order||0));
+    const keyword = $("searchInput").value.trim().toLowerCase();
+    const selectedShop = $("shopFilter").value;
 
- if(!filtered.length){
-  $("stockTable").innerHTML=
-   '<tr><td colspan="10" class="empty">No Coach Records Found</td></tr>';
-  return;
- }
+    const filtered = Object.entries(coachRecords)
+        .filter(([id, r]) => {
 
- $("stockTable").innerHTML=filtered.map(([id,r],i)=>{
-  const v=r.currentVisit||{};
-  const status=getStatus(v.status);
-  const days=detentionDays(v.datePlaced,v.dateOut);
+            const v = r.currentVisit || {};
+            const currentShop = getCurrentShop(r);
 
-  const statusHTML=status?
-   `<span class="status ${status.toUpperCase()==="COMPLETED"?"completed":""}">${escapeHTML(status)}</span>`:"-";
+            const searchable = [
+                r.coachNo,
+                r.coachCode,
+                currentShop,
+                getStatus(v.status),
+                v.remarks,
+                r.workshopInDate
+            ].join(" ").toLowerCase();
 
-  const actions=canEdit()?
-   `<div class="actions">
-    <button class="btn-orange" data-action="move" data-id="${escapeHTML(id)}">MOVE</button>
-    <button class="btn-gray" data-action="edit" data-id="${escapeHTML(id)}">EDIT</button>
-    <button class="btn-red" data-action="delete" data-id="${escapeHTML(id)}">DELETE</button>
-   </div>`:
-   '<span class="role-pill">VIEW ONLY</span>';
+            return searchable.includes(keyword) &&
+                (!selectedShop || currentShop === selectedShop);
 
-  return `<tr>
-   <td>${i+1}</td>
-   <td>${escapeHTML(r.currentShop||"-")}</td>
-   <td><button class="coach-link" data-action="history" data-id="${escapeHTML(id)}">${escapeHTML(r.coachNo||"-")}</button></td>
-   <td>${escapeHTML(r.coachCode||"-")}</td>
-   <td>${formatDate(r.workshopInDate)}</td>
-   <td>${formatDate(v.datePlaced)}</td>
-   <td>${formatDate(v.dateOut)}</td>
-   <td><strong>${days}</strong></td>
-   <td>${statusHTML}</td>
-   <td>${actions}</td>
-  </tr>`;
- }).join("");
+        })
+        .sort((a, b) =>
+            (a[1].order || 0) - (b[1].order || 0)
+        );
+
+    if (!filtered.length) {
+        $("stockTable").innerHTML =
+            '<tr><td colspan="10" class="empty">No Coach Records Found</td></tr>';
+        return;
+    }
+
+    $("stockTable").innerHTML = filtered.map(([id, r], i) => {
+
+        const v = r.currentVisit || {};
+        const status = getStatus(v.status);
+        const days = detentionDays(v.datePlaced, v.dateOut);
+        const currentShop = getCurrentShop(r);
+
+        const statusHTML = status
+            ? `<span class="status ${status.toUpperCase() === "COMPLETED" ? "completed" : ""}">${escapeHTML(status)}</span>`
+            : "-";
+
+        const actions = canEdit()
+            ? `<div class="actions">
+                <button class="btn-orange" data-action="move" data-id="${escapeHTML(id)}">MOVE</button>
+                <button class="btn-gray" data-action="edit" data-id="${escapeHTML(id)}">EDIT</button>
+                <button class="btn-red" data-action="delete" data-id="${escapeHTML(id)}">DELETE</button>
+               </div>`
+            : '<span class="role-pill">VIEW ONLY</span>';
+
+        return `<tr>
+            <td>${i + 1}</td>
+            <td>${escapeHTML(currentShop || "-")}</td>
+            <td><button class="coach-link" data-action="history" data-id="${escapeHTML(id)}">${escapeHTML(r.coachNo || "-")}</button></td>
+            <td>${escapeHTML(r.coachCode || "-")}</td>
+            <td>${formatDate(r.workshopInDate)}</td>
+            <td>${formatDate(v.datePlaced)}</td>
+            <td>${formatDate(v.dateOut)}</td>
+            <td><strong>${days}</strong></td>
+            <td>${statusHTML}</td>
+            <td>${actions}</td>
+        </tr>`;
+
+    }).join("");
 }
+
 
 $("searchInput").addEventListener("input",renderTable);
 $("shopFilter").addEventListener("change",renderTable);
