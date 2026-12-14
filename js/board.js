@@ -3695,6 +3695,126 @@ function applyStatusColour(
 
 }
 
+function clearClickMoveSelection() {
+    clickMoveSource = null;
+
+    document.querySelectorAll(".click-move-selected")
+        .forEach(cell => {
+            cell.classList.remove("click-move-selected");
+        });
+}
+
+function openCoachActionPicker(source) {
+
+    const coach =
+        boardData?.[source.line]?.[source.position];
+
+    if (!coach || !requireAdmin()) return;
+
+    document.getElementById("boardCoachActionPicker")?.remove();
+
+    const modal = document.createElement("div");
+    modal.id = "boardCoachActionPicker";
+
+    modal.style.cssText = `
+        position:fixed;
+        inset:0;
+        z-index:100000;
+        background:rgba(0,0,0,.65);
+        display:flex;
+        align-items:center;
+        justify-content:center;
+        padding:15px;
+    `;
+
+    const box = document.createElement("div");
+
+    box.style.cssText = `
+        width:100%;
+        max-width:420px;
+        background:white;
+        padding:22px;
+        border-radius:15px;
+        color:#172033;
+    `;
+
+    const title = document.createElement("h3");
+    title.textContent = "COACH OPTIONS";
+
+    const info = document.createElement("p");
+    info.textContent =
+        `Coach ${coach.coachNo} | ${source.line} / ${source.position}`;
+
+    function addButton(label, color, action) {
+
+        const btn = document.createElement("button");
+
+        btn.type = "button";
+        btn.textContent = label;
+
+        btn.style.cssText = `
+            width:100%;
+            padding:15px;
+            margin:7px 0;
+            border:0;
+            border-radius:8px;
+            background:${color};
+            color:white;
+            font-weight:bold;
+            font-size:15px;
+        `;
+
+        btn.onclick = action;
+
+        box.appendChild(btn);
+    }
+
+    addButton("EDIT COACH DETAILS", "#1769aa", () => {
+        modal.remove();
+        clearClickMoveSelection();
+
+        openCoachModal(
+            source.line,
+            source.position,
+            coach
+        );
+    });
+
+    addButton("PULL OUT", "#d58a16", () => {
+        modal.remove();
+        clearClickMoveSelection();
+
+        selectedLine = source.line;
+        selectedPosition = source.position;
+
+        selectedPulledOutCoach = null;
+        selectedPulledOutKey = "";
+
+        returnMode = false;
+        editingMode = false;
+        searchViewMode = false;
+
+        pullOutCoach();
+    });
+
+    addButton("CHANGE SHOP / LINE POSITION", "#16834b", () => {
+        modal.remove();
+
+        openBoardDestinationPicker(source);
+    });
+
+    addButton("CANCEL", "#64748b", () => {
+        modal.remove();
+        clearClickMoveSelection();
+    });
+
+    box.prepend(info);
+    box.prepend(title);
+
+    modal.appendChild(box);
+    document.body.appendChild(modal);
+}
+
 
 /* =========================================================
    UPDATE COUNTERS
