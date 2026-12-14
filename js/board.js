@@ -1089,69 +1089,220 @@ function openCoachModal(
    SEARCH RESULT → VIEW ONLY POPUP
 ========================================================= */
 
-function openSearchCoachDetails(
-    line,
-    position,
-    coach
-) {
 
-    if (!coach)
-        return;
+function openSearchCoachDetails(line, position, coach) {
 
-    returnMode = false;
+    if (!coach) return;
 
-    resetModal();
+    document.getElementById("normalCoachDetailsView")?.remove();
 
-    selectedLine = clean(line);
+    const shop = coach.shop || getShopFromLine(line) || "N/A";
+    const coachNo = coach.coachNo || "N/A";
+    const coachType = coach.coachType || "N/A";
+    const status = coach.status || "N/A";
+    const location = [line, position].filter(Boolean).join(" / ");
 
-    selectedPosition = clean(position);
+    const overlay = document.createElement("div");
+    overlay.id = "normalCoachDetailsView";
 
-    editingMode = true;
+    overlay.style.cssText = `
+        position:fixed;
+        inset:0;
+        z-index:100001;
+        background:rgba(0,0,0,.65);
+        display:flex;
+        align-items:center;
+        justify-content:center;
+        padding:16px;
+        overflow-y:auto;
+    `;
 
-    searchViewMode = true;
+    const card = document.createElement("div");
 
-    selectedPulledOutKey = "";
+    card.style.cssText = `
+        width:100%;
+        max-width:520px;
+        background:#f7faff;
+        border:2px solid #c9ddff;
+        border-radius:24px;
+        overflow:hidden;
+        box-shadow:0 10px 35px rgba(0,0,0,.25);
+    `;
 
-    selectedPulledOutCoach = null;
+    const header = document.createElement("div");
 
-    const el = getModalElements();
+    header.style.cssText = `
+        padding:22px 18px;
+        color:white;
+        background:linear-gradient(120deg,#1684ff,#0047d9);
+        font-size:25px;
+        font-weight:800;
+        text-align:center;
+    `;
 
-    if (el.shop)
-        el.shop.value = getShopFromLine(line);
+    header.textContent = "🚆 COACH DETAILS";
 
-    if (el.line)
-        el.line.value = line;
+    const body = document.createElement("div");
+    body.style.cssText = "padding:18px;";
 
-    if (el.position)
-        el.position.value = position;
+    const numberSection = document.createElement("div");
 
-    if (el.coachNo)
-        el.coachNo.value = coach.coachNo || "";
+    numberSection.style.cssText = `
+        display:flex;
+        align-items:center;
+        gap:15px;
+        margin-bottom:22px;
+        padding:12px 5px;
+    `;
 
-    if (el.coachType)
-        el.coachType.value = coach.coachType || "";
+    const icon = document.createElement("div");
 
-    if (el.status)
-        el.status.value = coach.status || "";
-        
-      // NORMAL USER VIEW ONLY
+    icon.style.cssText = `
+        width:75px;
+        height:75px;
+        border-radius:50%;
+        background:#e5efff;
+        display:flex;
+        align-items:center;
+        justify-content:center;
+        font-size:42px;
+        flex-shrink:0;
+    `;
 
-[
-    el.shop,
-    el.line,
-    el.position,
-    el.coachNo,
-    el.coachType,
-    el.status
-].forEach(field => {
-    if (field) {
-        field.disabled = true;
+    icon.textContent = "🚆";
+
+    const numberInfo = document.createElement("div");
+
+    const numberLabel = document.createElement("div");
+    numberLabel.textContent = "COACH NUMBER";
+    numberLabel.style.cssText =
+        "font-size:15px;color:#666;";
+
+    const numberValue = document.createElement("div");
+    numberValue.textContent = coachNo;
+    numberValue.style.cssText = `
+        font-size:clamp(25px,7vw,36px);
+        font-weight:800;
+        color:#2870e8;
+        overflow-wrap:anywhere;
+    `;
+
+    numberInfo.append(numberLabel, numberValue);
+    numberSection.append(icon, numberInfo);
+
+    const details = document.createElement("div");
+
+    details.style.cssText = `
+        display:grid;
+        grid-template-columns:repeat(3,minmax(0,1fr));
+        background:#edf4ff;
+        border-radius:18px;
+        padding:15px 5px;
+        margin-bottom:16px;
+    `;
+
+    function addDetail(label, value, border) {
+
+        const item = document.createElement("div");
+
+        item.style.cssText = `
+            min-width:0;
+            padding:5px 10px;
+            ${border ? "border-right:3px solid #d6e0ef;" : ""}
+        `;
+
+        const heading = document.createElement("div");
+        heading.textContent = label;
+        heading.style.cssText =
+            "font-size:12px;color:#64748b;margin-bottom:10px;";
+
+        const content = document.createElement("div");
+        content.textContent = value;
+        content.style.cssText = `
+            font-size:clamp(12px,3.5vw,17px);
+            font-weight:800;
+            color:#253449;
+            overflow-wrap:anywhere;
+        `;
+
+        item.append(heading, content);
+        details.appendChild(item);
     }
-});
 
-updateEditButtons();
-showModal();
+    addDetail("SHOP", shop, true);
+    addDetail("LINE/POSITION", location || "N/A", true);
+    addDetail("COACH TYPE", coachType, false);
+
+    const statusBox = document.createElement("div");
+
+    statusBox.style.cssText = `
+        display:flex;
+        justify-content:space-between;
+        align-items:center;
+        gap:10px;
+        background:#dcf8e8;
+        border-radius:18px;
+        padding:18px;
+        margin-top:16px;
+    `;
+
+    const statusLabel = document.createElement("strong");
+    statusLabel.textContent = "STATUS";
+    statusLabel.style.cssText =
+        "font-size:20px;color:#39835b;";
+
+    const statusValue = document.createElement("span");
+    statusValue.textContent = status;
+    statusValue.style.cssText = `
+        background:#39835b;
+        color:white;
+        padding:12px 20px;
+        border-radius:14px;
+        font-weight:800;
+        overflow-wrap:anywhere;
+    `;
+
+    statusBox.append(statusLabel, statusValue);
+
+    const footer = document.createElement("div");
+
+    footer.style.cssText = `
+        padding:15px 18px;
+        background:#f1f4f8;
+        border-top:1px solid #ddd;
+    `;
+
+    const closeButton = document.createElement("button");
+
+    closeButton.type = "button";
+    closeButton.textContent = "CLOSE";
+
+    closeButton.style.cssText = `
+        width:100%;
+        padding:16px;
+        border:0;
+        border-radius:12px;
+        background:#3970aa;
+        color:white;
+        font-size:18px;
+        font-weight:800;
+    `;
+
+    closeButton.onclick = () => overlay.remove();
+
+    overlay.addEventListener("click", event => {
+        if (event.target === overlay) overlay.remove();
+    });
+
+    footer.appendChild(closeButton);
+
+    body.append(numberSection, details, statusBox);
+    card.append(header, body, footer);
+    overlay.appendChild(card);
+
+    document.body.appendChild(overlay);
 }
+
 
 /* =========================================================
    SHOW MODAL
