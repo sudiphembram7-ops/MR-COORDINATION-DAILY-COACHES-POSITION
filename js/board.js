@@ -5158,50 +5158,91 @@ function startMobileDrag(cell) {
    SEARCH
 ========================================================= */
 
+
 function initializeSearch() {
 
-    const box =
-        document.getElementById(
-            "searchBox"
+    const box = document.getElementById("searchBox");
+    const container = document.getElementById("searchResult");
+
+    if (!box || !container) return;
+
+    function adjustSearchHeight() {
+
+        const viewport = window.visualViewport;
+
+        if (!viewport) return;
+
+        const inputBottom =
+            box.getBoundingClientRect().bottom;
+
+        const available =
+            viewport.height -
+            (inputBottom - viewport.offsetTop) - 20;
+
+        container.style.maxHeight =
+            Math.max(130, available) + "px";
+
+        container.style.overflowY = "auto";
+        container.style.webkitOverflowScrolling = "touch";
+    }
+
+    box.addEventListener("focus", () => {
+
+        setTimeout(() => {
+
+            box.scrollIntoView({
+                behavior: "smooth",
+                block: "start"
+            });
+
+            adjustSearchHeight();
+
+        }, 300);
+
+    });
+
+    if (window.visualViewport) {
+
+        window.visualViewport.addEventListener(
+            "resize",
+            adjustSearchHeight
         );
 
+        window.visualViewport.addEventListener(
+            "scroll",
+            adjustSearchHeight
+        );
+    }
 
-    if (!box)
-        return;
+    box.addEventListener("input", debounce(event => {
 
+        const keyword = clean(event.target.value);
 
-    box.addEventListener(
-        "input",
-        debounce(
-            event => {
+        if (!keyword) {
 
-                const keyword =
-                    clean(
-                        event.target.value
-                    );
+            clearSearchResults();
+            clearCellHighlights();
+            return;
+        }
 
+        performSearch(keyword);
 
-                if (!keyword) {
+        setTimeout(adjustSearchHeight, 50);
 
-                    clearSearchResults();
+    }, 200));
 
-                    clearCellHighlights();
+    box.addEventListener("blur", () => {
 
-                    return;
+        setTimeout(() => {
 
-                }
+            container.style.maxHeight = "45vh";
 
+        }, 300);
 
-                performSearch(
-                    keyword
-                );
-
-            },
-            200
-        )
-    );
+    });
 
 }
+
 
 
 /* =========================================================
@@ -5380,7 +5421,7 @@ function showSearchResults(results) {
 
             <div class="card-body p-2">
 
-                ${results.map(result => {
+                ${results.map((result, index) => {
 
                     const coach = result.coach || {};
 
@@ -5409,7 +5450,11 @@ function showSearchResults(results) {
 
                     return `
 
-                        <div class="rounded-4 p-3 mb-2"
+                        <div class="rounded-4 p-3 mb-2 search-result-card"
+     data-search-index="${index}"
+     role="button"
+     tabindex="0"
+     style="cursor:pointer;"
                              style="
                                 background:#ffffff;
                                 border:1.5px solid #c9ddff;
@@ -5532,6 +5577,34 @@ function showSearchResults(results) {
             </div>
         </div>
     `;
+    
+container.querySelectorAll(
+    ".search-result-card"
+).forEach(card => {
+
+    card.addEventListener("click", () => {
+
+        const index = Number(
+            card.dataset.searchIndex
+        );
+
+        const result = results[index];
+
+        if (!result || !result.coach) return;
+
+        document.getElementById("searchBox")?.blur();
+
+        openSearchCoachDetails(
+            result.line,
+            result.position,
+            result.coach
+        );
+
+    });
+
+});
+
+
 }
 
 
