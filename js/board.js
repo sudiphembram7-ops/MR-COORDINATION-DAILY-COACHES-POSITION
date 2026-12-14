@@ -3875,15 +3875,18 @@ function initializeBoardCells() {
                         ];
 
 
-                    if (coach) {
+                    
+if (coach) {
     if (requireAdmin()) {
-        openBoardDestinationPicker({
+        clearClickMoveSelection();
+        openCoachActionPicker({
             line: line,
             position: position
         });
     }
     return;
 }
+
 
 
                     /*
@@ -6995,6 +6998,249 @@ function openBoardDestinationPicker(source) {
                 button.textContent = "CONFIRM MOVE";
             }
         };
+}
+
+function clearClickMoveSelection() {
+    if (clickMoveSource) {
+        const oldCell = document.getElementById(
+            makeCellId(clickMoveSource.line, clickMoveSource.position)
+        );
+        oldCell?.classList.remove("click-move-selected");
+    }
+    clickMoveSource = null;
+}
+
+function openCoachActionPicker(source) {
+    const coach = boardData?.[source.line]?.[source.position];
+    if (!coach) return;
+
+    document.getElementById("boardCoachActionPicker")?.remove();
+
+    const overlay = document.createElement("div");
+    overlay.id = "boardCoachActionPicker";
+    overlay.style.cssText =
+        "position:fixed;inset:0;background:rgba(0,0,0,.58);z-index:100000;display:flex;align-items:center;justify-content:center;padding:16px;";
+
+    const panel = document.createElement("div");
+    panel.style.cssText =
+        "width:min(440px,100%);background:#fff;border-radius:14px;padding:20px;color:#172033;font-family:Arial,sans-serif;";
+
+    const heading = document.createElement("h3");
+    heading.textContent = "COACH OPTIONS";
+
+    const info = document.createElement("p");
+    info.textContent =
+        `Coach ${coach.coachNo || ""} — ${source.line} / ${source.position}`;
+
+    const makeButton = (label, color) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = label;
+        btn.style.cssText =
+            `width:100%;padding:14px;margin:6px 0;border:0;border-radius:8px;background:${color};color:white;font-weight:bold;font-size:15px;`;
+        return btn;
+    };
+
+    const editButton =
+        makeButton("EDIT COACH DETAILS", "#1769aa");
+
+    const pullOutButton =
+        makeButton("PULL OUT", "#d58a16");
+
+    const moveButton =
+        makeButton("CHANGE SHOP / LINE POSITION", "#16734a");
+
+    const cancelButton =
+        makeButton("CANCEL", "#6b7280");
+
+    const close = () => {
+        overlay.remove();
+        clearClickMoveSelection();
+    };
+
+    editButton.onclick = () => {
+        overlay.remove();
+        clearClickMoveSelection();
+        openCoachModal(source.line, source.position, coach);
+    };
+
+    pullOutButton.onclick = () => {
+        overlay.remove();
+        clearClickMoveSelection();
+
+        selectedLine = clean(source.line);
+        selectedPosition = clean(source.position);
+        editingMode = true;
+        selectedPulledOutCoach = null;
+        selectedPulledOutKey = "";
+
+        updateEditButtons();
+        pullOutCoach();
+    };
+
+    moveButton.onclick = () => {
+        overlay.remove();
+        openBoardDestinationPicker(source);
+    };
+
+    cancelButton.onclick = close;
+
+    overlay.addEventListener("click", event => {
+        if (event.target === overlay) close();
+    });
+
+    panel.append(
+        heading,
+        info,
+        editButton,
+        pullOutButton,
+        moveButton,
+        cancelButton
+    );
+
+    overlay.appendChild(panel);
+    document.body.appendChild(overlay);
+}
+
+function openBoardDestinationPicker(source) {
+    const coach = boardData?.[source.line]?.[source.position];
+    if (!coach) return;
+
+    document.getElementById("boardDestinationPicker")?.remove();
+
+    const locations = getAllBoardCells()
+        .map(cell => getCellLocation(cell))
+        .filter(Boolean);
+
+    const lines = [...new Set(
+        locations.map(item => item.line)
+    )].sort();
+
+    const overlay = document.createElement("div");
+    overlay.id = "boardDestinationPicker";
+    overlay.style.cssText =
+        "position:fixed;inset:0;background:rgba(0,0,0,.58);z-index:100000;display:flex;align-items:center;justify-content:center;padding:16px;";
+
+    const panel = document.createElement("div");
+    panel.style.cssText =
+        "width:min(440px,100%);background:white;border-radius:14px;padding:20px;color:#172033;";
+
+    const heading = document.createElement("h3");
+    heading.textContent = "CHANGE COACH SHOP / POSITION";
+
+    const info = document.createElement("p");
+    info.textContent =
+        `Coach ${coach.coachNo || ""} — Current: ${source.line} / ${source.position}`;
+
+    const makeSelect = () => {
+        const select = document.createElement("select");
+        select.style.cssText =
+            "width:100%;padding:12px;margin:8px 0;border:1px solid #ccc;border-radius:8px;font-size:16px;";
+        return select;
+    };
+
+    const lineSelect = makeSelect();
+    lines.forEach(line => {
+        const option = document.createElement("option");
+        option.value = line;
+        option.textContent = line;
+        lineSelect.appendChild(option);
+    });
+
+    const positionSelect = makeSelect();
+
+    function refreshPositions() {
+        positionSelect.replaceChildren();
+
+        locations
+            .filter(item => item.line === lineSelect.value)
+            .sort((a, b) =>
+                a.position.localeCompare(
+                    b.position,
+                    undefined,
+                    { numeric: true }
+                )
+            )
+            .forEach(item => {
+                const option = document.createElement("option");
+                option.value = item.position;
+                option.textContent = item.position;
+                positionSelect.appendChild(option);
+            });
+    }
+
+    lineSelect.addEventListener("change", refreshPositions);
+    refreshPositions();
+
+    const cancel = document.createElement("button");
+    cancel.textContent = "CANCEL";
+
+    const confirm = document.createElement("button");
+    confirm.textContent = "CONFIRM MOVE";
+
+    cancel.style.cssText =
+        "width:48%;padding:13px;margin-top:15px;";
+
+    confirm.style.cssText =
+        "width:48%;padding:13px;margin-top:15px;background:#16734a;color:white;border:0;";
+
+    const close = () => {
+        overlay.remove();
+        clearClickMoveSelection();
+    };
+
+    cancel.onclick = close;
+
+    overlay.addEventListener("click", event => {
+        if (event.target === overlay) close();
+    });
+
+    confirm.onclick = async () => {
+        const target = {
+            line: lineSelect.value,
+            position: positionSelect.value
+        };
+
+        if (!target.line || !target.position) {
+            alert("Select destination Shop and Position");
+            return;
+        }
+
+        if (
+            target.line === source.line &&
+            target.position === source.position
+        ) {
+            alert("Select a different position");
+            return;
+        }
+
+        confirm.disabled = true;
+        confirm.textContent = "MOVING...";
+
+        try {
+            await moveCoachFromDrag(source, target);
+            close();
+        } catch (error) {
+            console.error(error);
+            alert("Coach movement failed");
+            confirm.disabled = false;
+            confirm.textContent = "CONFIRM MOVE";
+        }
+    };
+
+    panel.append(
+        heading,
+        info,
+        document.createTextNode("SELECT SHOP / LINE"),
+        lineSelect,
+        document.createTextNode("SELECT LINE POSITION"),
+        positionSelect,
+        cancel,
+        confirm
+    );
+
+    overlay.appendChild(panel);
+    document.body.appendChild(overlay);
 }
 
 
