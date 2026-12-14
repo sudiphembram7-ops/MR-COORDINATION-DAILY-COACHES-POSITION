@@ -3996,16 +3996,32 @@ function initializeBoardCells() {
 
 
                     
+
 if (coach) {
-    if (requireAdmin()) {
+
+    if (adminLoggedIn) {
+
         clearClickMoveSelection();
+
         openCoachActionPicker({
             line: line,
             position: position
         });
+
+    } else {
+
+        // Normal User: View Only
+        openSearchCoachDetails(
+            line,
+            position,
+            coach
+        );
+
     }
+
     return;
 }
+
 
 
 
