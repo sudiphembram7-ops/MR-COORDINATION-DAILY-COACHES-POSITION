@@ -128,7 +128,7 @@ let selectedPulledOutKey = "";
 let selectedPulledOutCoach = null;
 
 let dragSource = null;
-
+let clickMoveSource = null;
 let longPressTimer = null;
 
 let isLongPress = false;
@@ -3876,16 +3876,14 @@ function initializeBoardCells() {
 
 
                     if (coach) {
-
-                        openCoachModal(
-                            line,
-                            position,
-                            coach
-                        );
-
-                        return;
-
-                    }
+    if (requireAdmin()) {
+        openBoardDestinationPicker({
+            line: line,
+            position: position
+        });
+    }
+    return;
+}
 
 
                     /*
@@ -6843,6 +6841,162 @@ function initializeCoachTypeSearch() {
 }
 
 
+function openBoardDestinationPicker(source) {
+
+    const sourceCoach =
+        boardData?.[source.line]?.[source.position];
+
+    if (!sourceCoach) return;
+
+    document.getElementById("boardDestinationPicker")?.remove();
+
+    const locations = getAllBoardCells()
+        .map(cell => getCellLocation(cell))
+        .filter(Boolean);
+
+    const lines = [...new Set(
+        locations.map(item => item.line)
+    )].sort();
+
+    const overlay = document.createElement("div");
+    overlay.id = "boardDestinationPicker";
+
+    overlay.style.cssText = `
+        position:fixed;
+        inset:0;
+        background:rgba(0,0,0,.6);
+        z-index:100000;
+        display:flex;
+        align-items:center;
+        justify-content:center;
+        padding:15px;
+    `;
+
+    const panel = document.createElement("div");
+
+    panel.style.cssText = `
+        background:white;
+        padding:22px;
+        border-radius:12px;
+        width:min(420px,100%);
+        color:#172033;
+    `;
+
+    panel.innerHTML = `
+        <h3>CHANGE COACH SHOP / POSITION</h3>
+
+        <p>
+          Coach Number:
+          <strong>${String(sourceCoach.coachNo || "").replace(/[&<>"']/g, "")}</strong>
+        </p>
+
+        <label>SELECT SHOP / LINE</label>
+
+        <select id="destinationShop"
+          style="width:100%;padding:12px;margin:8px 0">
+        </select>
+
+        <label>SELECT LINE POSITION</label>
+
+        <select id="destinationPosition"
+          style="width:100%;padding:12px;margin:8px 0">
+        </select>
+
+        <div style="display:flex;gap:10px;margin-top:15px">
+
+          <button id="cancelCoachMove"
+            style="flex:1;padding:12px">
+            CANCEL
+          </button>
+
+          <button id="confirmCoachMove"
+            style="flex:1;padding:12px;background:#16834a;color:white">
+            CONFIRM MOVE
+          </button>
+
+        </div>
+    `;
+
+    overlay.appendChild(panel);
+    document.body.appendChild(overlay);
+
+    const shopSelect =
+        panel.querySelector("#destinationShop");
+
+    const positionSelect =
+        panel.querySelector("#destinationPosition");
+
+    lines.forEach(line => {
+        const option = document.createElement("option");
+        option.value = line;
+        option.textContent = line;
+        shopSelect.appendChild(option);
+    });
+
+    function loadPositions() {
+
+        positionSelect.replaceChildren();
+
+        locations
+            .filter(item => item.line === shopSelect.value)
+            .forEach(item => {
+
+                const option = document.createElement("option");
+
+                option.value = item.position;
+                option.textContent = item.position;
+
+                positionSelect.appendChild(option);
+
+            });
+    }
+
+    shopSelect.addEventListener("change", loadPositions);
+
+    loadPositions();
+
+    panel.querySelector("#cancelCoachMove")
+        .onclick = () => overlay.remove();
+
+    panel.querySelector("#confirmCoachMove")
+        .onclick = async () => {
+
+            const target = {
+                line: shopSelect.value,
+                position: positionSelect.value
+            };
+
+            if (!target.line || !target.position) {
+                alert("Select Shop and Position");
+                return;
+            }
+
+            if (
+                source.line === target.line &&
+                source.position === target.position
+            ) {
+                alert("Select a different position");
+                return;
+            }
+
+            const button =
+                panel.querySelector("#confirmCoachMove");
+
+            button.disabled = true;
+            button.textContent = "MOVING...";
+
+            try {
+                await moveCoachFromDrag(source, target);
+                overlay.remove();
+            } catch (error) {
+                console.error(error);
+                alert("Coach movement failed. Please try again.");
+                button.disabled = false;
+                button.textContent = "CONFIRM MOVE";
+            }
+        };
+}
+
 
 /* =========================================================
    GLOBAL DEBUG
@@ -6889,6 +7043,7 @@ window.MRBoard = {
         BOARD_VERSION
 
 };
+
 
 
 /* =========================================================
