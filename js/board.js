@@ -621,6 +621,18 @@ returnMode = false;
 
     if (el.status)
         el.status.value = "";
+        [
+    el.shop,
+    el.line,
+    el.position,
+    el.coachNo,
+    el.coachType,
+    el.status
+].forEach(field => {
+    if (field) {
+        field.disabled = false;
+    }
+});
 
     updateEditButtons();
 
@@ -1122,22 +1134,15 @@ function openSearchCoachDetails(
     if (el.status)
         el.status.value = coach.status || "";
         
-        // NORMAL USER: ALL COACH DETAILS READ ONLY
-
-[
-    el.coachNo,
-    el.coachType,
-    el.status
-].forEach(field => {
-    if (field) {
-        field.readOnly = true;
-    }
-});
+      // NORMAL USER VIEW ONLY
 
 [
     el.shop,
     el.line,
-    el.position
+    el.position,
+    el.coachNo,
+    el.coachType,
+    el.status
 ].forEach(field => {
     if (field) {
         field.disabled = true;
@@ -1146,7 +1151,6 @@ function openSearchCoachDetails(
 
 updateEditButtons();
 showModal();
-
 }
 
 /* =========================================================
