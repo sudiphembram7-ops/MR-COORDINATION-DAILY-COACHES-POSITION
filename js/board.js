@@ -1121,10 +1121,31 @@ function openSearchCoachDetails(
 
     if (el.status)
         el.status.value = coach.status || "";
+        
+        // NORMAL USER: ALL COACH DETAILS READ ONLY
 
-    updateEditButtons();
+[
+    el.coachNo,
+    el.coachType,
+    el.status
+].forEach(field => {
+    if (field) {
+        field.readOnly = true;
+    }
+});
 
-    showModal();
+[
+    el.shop,
+    el.line,
+    el.position
+].forEach(field => {
+    if (field) {
+        field.disabled = true;
+    }
+});
+
+updateEditButtons();
+showModal();
 
 }
 
