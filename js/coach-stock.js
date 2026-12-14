@@ -81,6 +81,7 @@ const COACH_TYPES = [
  "NMG",
  "NMGH",
  "NMGHS",
+ "NMGHS/C",
  "NMGHSR",
  "RA",
  "RA/AC",
