@@ -7363,9 +7363,257 @@ function openBoardDestinationPicker(source) {
         document.createTextNode("SELECT SHOP / LINE"),
         lineSelect,
         document.createTextNode("SELECT LINE POSITION"),
+
+function openBoardDestinationPicker(source) {
+
+    if (!requireAdmin()) return;
+
+    const coach = boardData?.[source.line]?.[source.position];
+
+    if (!coach) {
+        showMessage("Coach not found!", "danger");
+        return;
+    }
+
+    document.getElementById("boardDestinationPicker")?.remove();
+
+    const locations = getAllBoardCells()
+        .map(cell => getCellLocation(cell))
+        .filter(Boolean);
+
+    const lines = [...new Set(
+        locations.map(item => item.line)
+    )].sort((a, b) =>
+        a.localeCompare(b, undefined, { numeric: true })
+    );
+
+    if (!lines.length) {
+        showMessage("Board locations not found!", "danger");
+        return;
+    }
+
+    const overlay = document.createElement("div");
+    overlay.id = "boardDestinationPicker";
+
+    overlay.style.cssText = `
+        position:fixed;
+        inset:0;
+        z-index:100001;
+        background:rgba(0,0,0,.65);
+        display:flex;
+        align-items:center;
+        justify-content:center;
+        padding:15px;
+    `;
+
+    const panel = document.createElement("div");
+
+    panel.style.cssText = `
+        width:100%;
+        max-width:420px;
+        background:white;
+        padding:22px;
+        border-radius:15px;
+        color:#172033;
+        box-shadow:0 10px 35px rgba(0,0,0,.3);
+    `;
+
+    const heading = document.createElement("h3");
+    heading.textContent = "CHANGE COACH SHOP / POSITION";
+
+    const info = document.createElement("p");
+    info.textContent =
+        `Coach ${coach.coachNo} | Current: ${source.line} / ${source.position}`;
+
+    info.style.cssText = `
+        font-size:13px;
+        margin-bottom:20px;
+        color:#555;
+    `;
+
+    function makeSelect() {
+
+        const select = document.createElement("select");
+
+        select.style.cssText = `
+            width:100%;
+            padding:13px;
+            margin:9px 0 17px;
+            border:1px solid #ccc;
+            border-radius:8px;
+            font-size:15px;
+            background:white;
+        `;
+
+        return select;
+    }
+
+    const lineSelect = makeSelect();
+    const positionSelect = makeSelect();
+
+    lines.forEach(line => {
+
+        const option = document.createElement("option");
+
+        option.value = line;
+        option.textContent = line;
+
+        lineSelect.appendChild(option);
+
+    });
+
+    function refreshPositions() {
+
+        positionSelect.replaceChildren();
+
+        locations
+            .filter(item => item.line === lineSelect.value)
+            .sort((a, b) =>
+                a.position.localeCompare(
+                    b.position,
+                    undefined,
+                    { numeric:true }
+                )
+            )
+            .forEach(item => {
+
+                const option = document.createElement("option");
+
+                option.value = item.position;
+                option.textContent = item.position;
+
+                positionSelect.appendChild(option);
+
+            });
+    }
+
+    lineSelect.addEventListener("change", refreshPositions);
+
+    refreshPositions();
+
+    const shopLabel = document.createElement("div");
+    shopLabel.textContent = "SELECT SHOP / LINE";
+    shopLabel.style.fontWeight = "bold";
+
+    const positionLabel = document.createElement("div");
+    positionLabel.textContent = "SELECT LINE POSITION";
+    positionLabel.style.fontWeight = "bold";
+
+    const buttonRow = document.createElement("div");
+
+    buttonRow.style.cssText = `
+        display:flex;
+        gap:10px;
+        margin-top:15px;
+    `;
+
+    const cancel = document.createElement("button");
+    cancel.textContent = "CANCEL";
+
+    const confirm = document.createElement("button");
+    confirm.textContent = "CONFIRM MOVE";
+
+    cancel.style.cssText = `
+        flex:1;
+        padding:14px;
+        border:0;
+        border-radius:8px;
+        background:#64748b;
+        color:white;
+        font-weight:bold;
+    `;
+
+    confirm.style.cssText = `
+        flex:1;
+        padding:14px;
+        border:0;
+        border-radius:8px;
+        background:#16834b;
+        color:white;
+        font-weight:bold;
+    `;
+
+    function closePopup() {
+        overlay.remove();
+        clearClickMoveSelection();
+    }
+
+    cancel.onclick = closePopup;
+
+    overlay.addEventListener("click", event => {
+
+        if (event.target === overlay) {
+            closePopup();
+        }
+
+    });
+
+    confirm.onclick = async function() {
+
+        const target = {
+            line: lineSelect.value,
+            position: positionSelect.value
+        };
+
+        if (!target.line || !target.position) {
+            showMessage("Please select destination!", "warning");
+            return;
+        }
+
+        if (
+            target.line === source.line &&
+            target.position === source.position
+        ) {
+            showMessage("Select a different position!", "warning");
+            return;
+        }
+
+        confirm.disabled = true;
+        cancel.disabled = true;
+        confirm.textContent = "MOVING...";
+
+        try {
+
+            const moved = await moveCoachFromDrag(source, target);
+
+            if (moved === true) {
+
+                closePopup();
+
+            } else {
+
+                confirm.disabled = false;
+                cancel.disabled = false;
+                confirm.textContent = "CONFIRM MOVE";
+
+            }
+
+        } catch (error) {
+
+            console.error("COACH MOVE ERROR:", error);
+
+            showMessage(
+                error.message || "Coach movement failed!",
+                "danger"
+            );
+
+            confirm.disabled = false;
+            cancel.disabled = false;
+            confirm.textContent = "CONFIRM MOVE";
+
+        }
+    };
+
+    buttonRow.append(cancel, confirm);
+
+    panel.append(
+        heading,
+        info,
+        shopLabel,
+        lineSelect,
+        positionLabel,
         positionSelect,
-        cancel,
-        confirm
+        buttonRow
     );
 
     overlay.appendChild(panel);
