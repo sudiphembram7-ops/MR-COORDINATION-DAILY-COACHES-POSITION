@@ -7232,139 +7232,6 @@ function initializeCoachTypeSearch() {
 
 
 function openBoardDestinationPicker(source) {
-    const coach = boardData?.[source.line]?.[source.position];
-    if (!coach) return;
-
-    document.getElementById("boardDestinationPicker")?.remove();
-
-    const locations = getAllBoardCells()
-        .map(cell => getCellLocation(cell))
-        .filter(Boolean);
-
-    const lines = [...new Set(
-        locations.map(item => item.line)
-    )].sort();
-
-    const overlay = document.createElement("div");
-    overlay.id = "boardDestinationPicker";
-    overlay.style.cssText =
-        "position:fixed;inset:0;background:rgba(0,0,0,.58);z-index:100000;display:flex;align-items:center;justify-content:center;padding:16px;";
-
-    const panel = document.createElement("div");
-    panel.style.cssText =
-        "width:min(440px,100%);background:white;border-radius:14px;padding:20px;color:#172033;";
-
-    const heading = document.createElement("h3");
-    heading.textContent = "CHANGE COACH SHOP / POSITION";
-
-    const info = document.createElement("p");
-    info.textContent =
-        `Coach ${coach.coachNo || ""} — Current: ${source.line} / ${source.position}`;
-
-    const makeSelect = () => {
-        const select = document.createElement("select");
-        select.style.cssText =
-            "width:100%;padding:12px;margin:8px 0;border:1px solid #ccc;border-radius:8px;font-size:16px;";
-        return select;
-    };
-
-    const lineSelect = makeSelect();
-    lines.forEach(line => {
-        const option = document.createElement("option");
-        option.value = line;
-        option.textContent = line;
-        lineSelect.appendChild(option);
-    });
-
-    const positionSelect = makeSelect();
-
-    function refreshPositions() {
-        positionSelect.replaceChildren();
-
-        locations
-            .filter(item => item.line === lineSelect.value)
-            .sort((a, b) =>
-                a.position.localeCompare(
-                    b.position,
-                    undefined,
-                    { numeric: true }
-                )
-            )
-            .forEach(item => {
-                const option = document.createElement("option");
-                option.value = item.position;
-                option.textContent = item.position;
-                positionSelect.appendChild(option);
-            });
-    }
-
-    lineSelect.addEventListener("change", refreshPositions);
-    refreshPositions();
-
-    const cancel = document.createElement("button");
-    cancel.textContent = "CANCEL";
-
-    const confirm = document.createElement("button");
-    confirm.textContent = "CONFIRM MOVE";
-
-    cancel.style.cssText =
-        "width:48%;padding:13px;margin-top:15px;";
-
-    confirm.style.cssText =
-        "width:48%;padding:13px;margin-top:15px;background:#16734a;color:white;border:0;";
-
-    const close = () => {
-        overlay.remove();
-        clearClickMoveSelection();
-    };
-
-    cancel.onclick = close;
-
-    overlay.addEventListener("click", event => {
-        if (event.target === overlay) close();
-    });
-
-    confirm.onclick = async () => {
-        const target = {
-            line: lineSelect.value,
-            position: positionSelect.value
-        };
-
-        if (!target.line || !target.position) {
-            alert("Select destination Shop and Position");
-            return;
-        }
-
-        if (
-            target.line === source.line &&
-            target.position === source.position
-        ) {
-            alert("Select a different position");
-            return;
-        }
-
-        confirm.disabled = true;
-        confirm.textContent = "MOVING...";
-
-        try {
-            await moveCoachFromDrag(source, target);
-            close();
-        } catch (error) {
-            console.error(error);
-            alert("Coach movement failed");
-            confirm.disabled = false;
-            confirm.textContent = "CONFIRM MOVE";
-        }
-    };
-
-    panel.append(
-        heading,
-        info,
-        document.createTextNode("SELECT SHOP / LINE"),
-        lineSelect,
-        document.createTextNode("SELECT LINE POSITION"),
-
-function openBoardDestinationPicker(source) {
 
     if (!requireAdmin()) return;
 
@@ -7620,6 +7487,11 @@ function openBoardDestinationPicker(source) {
     document.body.appendChild(overlay);
 }
 
+
+        
+
+
+         
 
 /* =========================================================
    GLOBAL DEBUG
