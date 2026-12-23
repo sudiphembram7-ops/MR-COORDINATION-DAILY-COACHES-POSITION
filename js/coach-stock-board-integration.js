@@ -2190,6 +2190,50 @@ const SCR_STOCK_LINES = [
 const N_STOCK_LINES = [
     "N2", "N3", "N5", "N7", "N8"
 ];
+const SCR_LINES = new Set([
+    "SCR21", "SCR22", "SCR15", "SCR16",
+    "SCR18", "SCR19", "SCR13", "SCR14",
+    "SCR11", "SCR12", "F11", "J6"
+]);
+
+const N_LINES = new Set([
+    "N2", "N3", "N5", "N7", "N8"
+]);
+
+function getAutomaticStockClassification(line, coachType) {
+    const shop = String(line || "").trim().toUpperCase();
+    const type = String(coachType || "").trim().toUpperCase();
+
+    if (["L9", "L10"].includes(shop)) {
+        return "LIFTING BAY:POH:NON LHB";
+    }
+
+    if (["F9", "F10", "J5", "M2", "M3", "M4", "M5"].includes(shop)) {
+        return "CORROSION:POH:M SHOP";
+    }
+
+    if (/^F[1-8]$/.test(shop)) {
+        return "CORROSION:POH:CR SHOP";
+    }
+
+    if (["J1", "J2"].includes(shop)) {
+        return "CORROSION:POH:L-SHOP";
+    }
+
+    if (SCR_LINES.has(shop) && type) {
+        return type.includes("AC")
+            ? "CORROSION:POH:SCR AC"
+            : "CORROSION:POH:SCR NAC";
+    }
+
+    if (N_LINES.has(shop) && type) {
+        return type.startsWith("L")
+            ? "PAINT:POH:LHB"
+            : "PAINT:POH:NON LHB";
+    }
+
+    return null;
+}
 
 function getBoardStockClassification(line, choice = "") {
 
