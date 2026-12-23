@@ -137,14 +137,13 @@ function getCoachType(item) {
     const record = item?.record || {};
 
     return upper(
-        record.coachCode ||
-        item?.coachCode ||
         record.coachType ||
         item?.coachType ||
+        record.coachCode ||
+        item?.coachCode ||
         ""
     );
 }
-
 function isLHB(item) {
     return getCoachType(item).startsWith("L");
 }
