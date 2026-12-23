@@ -2200,33 +2200,115 @@ const N_LINES = new Set([
     "N2", "N3", "N5", "N7", "N8"
 ]);
 
-function getAutomaticStockClassification(line, coachType) {
-    const shop = String(line || "").trim().toUpperCase();
-    const type = String(coachType || "").trim().toUpperCase();
 
+/* =========================================================
+   BOARD LINE → COACH STOCK CLASSIFICATION
+   AUTO CLASSIFICATION VERSION 5.1
+========================================================= */
+
+const BOARD_STOCK_LINE_MAP = {
+    "L9": "LIFTING BAY:POH:NON LHB",
+    "L10": "LIFTING BAY:POH:NON LHB",
+
+    "F9": "CORROSION:POH:M SHOP",
+    "F10": "CORROSION:POH:M SHOP",
+    "J5": "CORROSION:POH:M SHOP",
+
+    "M2": "CORROSION:POH:M SHOP",
+    "M3": "CORROSION:POH:M SHOP",
+    "M4": "CORROSION:POH:M SHOP",
+    "M5": "CORROSION:POH:M SHOP",
+
+    "F1": "CORROSION:POH:CR SHOP",
+    "F2": "CORROSION:POH:CR SHOP",
+    "F3": "CORROSION:POH:CR SHOP",
+    "F4": "CORROSION:POH:CR SHOP",
+    "F5": "CORROSION:POH:CR SHOP",
+    "F6": "CORROSION:POH:CR SHOP",
+    "F7": "CORROSION:POH:CR SHOP",
+    "F8": "CORROSION:POH:CR SHOP",
+
+    "J1": "CORROSION:POH:L-SHOP",
+    "J2": "CORROSION:POH:L-SHOP"
+};
+
+const SCR_STOCK_LINES = [
+    "SCR21", "SCR22", "SCR15", "SCR16",
+    "SCR18", "SCR19", "SCR13", "SCR14",
+    "SCR11", "SCR12", "F11", "J6"
+];
+
+const N_STOCK_LINES = [
+    "N2", "N3", "N5", "N7", "N8"
+];
+
+const SCR_LINES = new Set(SCR_STOCK_LINES);
+const N_LINES = new Set(N_STOCK_LINES);
+
+
+/* =========================================================
+   GET COACH TYPE
+========================================================= */
+
+function getCoachTypeByCoachNo(coachNo) {
+
+    const stockEntry = findStockRecord(coachNo);
+    const stock = stockEntry?.[1];
+
+    const boardCoach = boardRecords.find(coach =>
+        coachKey(coach.coachNo) === coachKey(coachNo)
+    );
+
+    return upper(
+        stock?.coachType ||
+        stock?.coachCode ||
+        boardCoach?.coachType ||
+        boardCoach?.coachCode ||
+        ""
+    );
+}
+
+
+/* =========================================================
+   AUTOMATIC CLASSIFICATION
+========================================================= */
+
+function getAutomaticStockClassification(line, coachType = "") {
+
+    const shop = upper(line);
+    const type = upper(coachType);
+
+    // LIFTING BAY
     if (["L9", "L10"].includes(shop)) {
         return "LIFTING BAY:POH:NON LHB";
     }
 
+    // CORROSION M SHOP
     if (["F9", "F10", "J5", "M2", "M3", "M4", "M5"].includes(shop)) {
         return "CORROSION:POH:M SHOP";
     }
 
+    // CORROSION CR SHOP
     if (/^F[1-8]$/.test(shop)) {
         return "CORROSION:POH:CR SHOP";
     }
 
+    // CORROSION L-SHOP
     if (["J1", "J2"].includes(shop)) {
         return "CORROSION:POH:L-SHOP";
     }
 
-    if (SCR_LINES.has(shop) && type) {
+    // CORROSION SCR
+    // AC থাকলে SCR AC, অন্যথায় SCR NON AC
+    if (SCR_LINES.has(shop)) {
         return type.includes("AC")
             ? "CORROSION:POH:SCR AC"
-            : "CORROSION:POH:SCR NAC";
+            : "CORROSION:POH:SCR NON AC";
     }
 
-    if (N_LINES.has(shop) && type) {
+    // PAINT
+    // Coach Type L দিয়ে শুরু হলে LHB
+    if (N_LINES.has(shop)) {
         return type.startsWith("L")
             ? "PAINT:POH:LHB"
             : "PAINT:POH:NON LHB";
@@ -2235,62 +2317,60 @@ function getAutomaticStockClassification(line, coachType) {
     return null;
 }
 
-function getBoardStockClassification(line, choice = "") {
+
+/* =========================================================
+   BOARD STOCK CLASSIFICATION
+========================================================= */
+
+function getBoardStockClassification(
+    line,
+    choice = "",
+    coachType = ""
+) {
 
     const key = upper(line);
-    const selected = upper(choice);
+    const type = upper(coachType);
 
-    if (BOARD_STOCK_LINE_MAP[key]) {
-        return BOARD_STOCK_LINE_MAP[key];
+    const automatic = getAutomaticStockClassification(
+        key,
+        type
+    );
+
+    if (automatic !== null) {
+        return automatic;
     }
 
-    if (SCR_STOCK_LINES.includes(key)) {
-
-        if (
-            selected === "CORROSION:POH:SCR NAC" ||
-            selected === "CORROSION:POH:SCR AC"
-        ) {
-            return selected;
-        }
-
-        return "";
-    }
-
-    if (N_STOCK_LINES.includes(key)) {
-
-        if (
-            selected === "PAINT:POH:LHB" ||
-            selected === "PAINT:POH:NON LHB"
-        ) {
-            return selected;
-        }
-
-        return "";
-    }
-
-    return null;
+    return BOARD_STOCK_LINE_MAP[key] || null;
 }
 
 window.getBoardStockClassification =
     getBoardStockClassification;
 
 
+
 /* =========================================================
    STOCK SYNC AFTER SUCCESSFUL BOARD OPERATION
+   VERSION 5.1
 ========================================================= */
 
 window.syncCoachStockFromBoard = async function ({
     coachNo,
     line,
     classification = "",
+    coachType = "",
     movementDate = todayISO(),
     status = "",
     remarks = "",
     movementType = "BOARD CLASSIFICATION"
 }) {
+
+    const detectedCoachType =
+        coachType || getCoachTypeByCoachNo(coachNo);
+
     const newShop = getBoardStockClassification(
         line,
-        classification
+        classification,
+        detectedCoachType
     );
 
     // Unmapped line: preserve existing Stock Shop
@@ -2302,15 +2382,8 @@ window.syncCoachStockFromBoard = async function ({
         };
     }
 
-    if (!newShop) {
-        throw new Error(
-            `Please select Stock classification for ${line}.`
-        );
-    }
-
     const entry = findStockRecord(coachNo);
 
-    // Stock record missing: Board operation must continue
     if (!entry) {
         return {
             success: false,
@@ -2327,10 +2400,8 @@ window.syncCoachStockFromBoard = async function ({
         record.currentShop || oldVisit.shop
     );
 
-    // Normalize old spelling
     if (
-        upper(oldShop) ===
-        "LIFTING BAY:POH:NONLHB"
+        upper(oldShop) === "LIFTING BAY:POH:NONLHB"
     ) {
         oldShop = "LIFTING BAY:POH:NON LHB";
     }
@@ -2381,6 +2452,7 @@ window.syncCoachStockFromBoard = async function ({
     };
 };
 
+
 /* =========================================================
    START
 ========================================================= */
@@ -2421,160 +2493,33 @@ document.addEventListener("DOMContentLoaded", () => {
 
 startIntegration();
 
+
 /* =========================================================
    BOARD MOVE STOCK CLASSIFICATION CHOICE
+   VERSION 5.1 - AUTOMATIC
 ========================================================= */
 
-window.chooseBoardStockClassification = function(line, coachNo) {
+window.chooseBoardStockClassification = function(
+    line,
+    coachNo
+) {
 
-    const key = String(line || "").trim().toUpperCase();
+    const key = upper(line);
 
-    // Automatic classification lines
-    const automatic = getBoardStockClassification(key);
+    const coachType = getCoachTypeByCoachNo(coachNo);
 
-    if (automatic !== null && automatic !== "") {
+    const automatic = getAutomaticStockClassification(
+        key,
+        coachType
+    );
+
+    // Automatic classification available
+    if (automatic !== null) {
         return Promise.resolve(automatic);
     }
 
-    let options = [];
-
-    if (SCR_STOCK_LINES.includes(key)) {
-        options = [
-            "CORROSION:POH:SCR NAC",
-            "CORROSION:POH:SCR AC"
-        ];
-    } else if (N_STOCK_LINES.includes(key)) {
-        options = [
-            "PAINT:POH:LHB",
-            "PAINT:POH:NON LHB"
-        ];
-    } else {
-        // Unmapped line: preserve existing Stock Shop
-        return Promise.resolve("");
-    }
-
-    return new Promise(resolve => {
-
-        const overlay = document.createElement("div");
-
-        overlay.style.cssText = `
-            position:fixed;
-            inset:0;
-            z-index:1000010;
-            background:rgba(0,0,0,.75);
-            display:flex;
-            align-items:center;
-            justify-content:center;
-            padding:15px;
-        `;
-
-        const box = document.createElement("div");
-
-        box.style.cssText = `
-            background:white;
-            color:#222;
-            width:100%;
-            max-width:420px;
-            padding:22px;
-            border-radius:14px;
-            box-sizing:border-box;
-        `;
-
-        const heading = document.createElement("h3");
-        heading.textContent = "SELECT STOCK CLASSIFICATION";
-
-        const info = document.createElement("p");
-        info.textContent =
-            "Coach: " + coachNo + " | Destination: " + key;
-
-        const select = document.createElement("select");
-
-        select.style.cssText = `
-            width:100%;
-            padding:14px;
-            font-size:16px;
-            margin:12px 0;
-            border:1px solid #aaa;
-            border-radius:8px;
-        `;
-
-        const placeholder = document.createElement("option");
-        placeholder.value = "";
-        placeholder.textContent = "Select Classification";
-        select.appendChild(placeholder);
-
-        options.forEach(value => {
-            const option = document.createElement("option");
-            option.value = value;
-            option.textContent = value;
-            select.appendChild(option);
-        });
-
-        const buttons = document.createElement("div");
-
-        buttons.style.cssText = `
-            display:flex;
-            gap:10px;
-            margin-top:15px;
-        `;
-
-        const cancel = document.createElement("button");
-        cancel.type = "button";
-        cancel.textContent = "CANCEL";
-
-        cancel.style.cssText = `
-            flex:1;
-            padding:14px;
-            background:#64748b;
-            color:white;
-            border:0;
-            border-radius:8px;
-        `;
-
-        const confirm = document.createElement("button");
-        confirm.type = "button";
-        confirm.textContent = "CONFIRM";
-
-        confirm.style.cssText = `
-            flex:1;
-            padding:14px;
-            background:#16834b;
-            color:white;
-            border:0;
-            border-radius:8px;
-        `;
-
-        let finished = false;
-
-        function close(value) {
-            if (finished) return;
-            finished = true;
-            overlay.remove();
-            resolve(value);
-        }
-
-        cancel.onclick = () => close(null);
-
-        confirm.onclick = () => {
-            if (!select.value) {
-                alert("Please select a classification.");
-                return;
-            }
-
-            close(select.value);
-        };
-
-        overlay.addEventListener("click", event => {
-            if (event.target === overlay) {
-                close(null);
-            }
-        });
-
-        buttons.append(cancel, confirm);
-        box.append(heading, info, select, buttons);
-        overlay.appendChild(box);
-        document.body.appendChild(overlay);
-    });
+    // Unmapped line: preserve existing Stock Shop
+    return Promise.resolve("");
 };
 
 /* =========================================================
