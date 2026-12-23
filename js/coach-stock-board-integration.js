@@ -2153,56 +2153,6 @@ function startBoardListener() {
 
 /* =========================================================
    BOARD LINE → COACH STOCK CLASSIFICATION
-========================================================= */
-
-const BOARD_STOCK_LINE_MAP = {
-    "L9": "LIFTING BAY:POH:NON LHB",
-    "L10": "LIFTING BAY:POH:NON LHB",
-
-    "F9": "CORROSION:POH:M SHOP",
-    "F10": "CORROSION:POH:M SHOP",
-    "J5": "CORROSION:POH:M SHOP",
-
-    "M2": "CORROSION:POH:M SHOP",
-    "M3": "CORROSION:POH:M SHOP",
-    "M4": "CORROSION:POH:M SHOP",
-    "M5": "CORROSION:POH:M SHOP",
-
-    "F1": "CORROSION:POH:CR SHOP",
-    "F2": "CORROSION:POH:CR SHOP",
-    "F3": "CORROSION:POH:CR SHOP",
-    "F4": "CORROSION:POH:CR SHOP",
-    "F5": "CORROSION:POH:CR SHOP",
-    "F6": "CORROSION:POH:CR SHOP",
-    "F7": "CORROSION:POH:CR SHOP",
-    "F8": "CORROSION:POH:CR SHOP",
-
-    "J1": "CORROSION:POH:L-SHOP",
-    "J2": "CORROSION:POH:L-SHOP"
-};
-
-const SCR_STOCK_LINES = [
-    "SCR21", "SCR22", "SCR15", "SCR16",
-    "SCR18", "SCR19", "SCR13", "SCR14",
-    "SCR11", "SCR12", "F11", "J6"
-];
-
-const N_STOCK_LINES = [
-    "N2", "N3", "N5", "N7", "N8"
-];
-const SCR_LINES = new Set([
-    "SCR21", "SCR22", "SCR15", "SCR16",
-    "SCR18", "SCR19", "SCR13", "SCR14",
-    "SCR11", "SCR12", "F11", "J6"
-]);
-
-const N_LINES = new Set([
-    "N2", "N3", "N5", "N7", "N8"
-]);
-
-
-/* =========================================================
-   BOARD LINE → COACH STOCK CLASSIFICATION
    AUTO CLASSIFICATION VERSION 5.1
 ========================================================= */
 
@@ -2232,18 +2182,15 @@ const BOARD_STOCK_LINE_MAP = {
     "J2": "CORROSION:POH:L-SHOP"
 };
 
-const SCR_STOCK_LINES = [
+const SCR_LINES = new Set([
     "SCR21", "SCR22", "SCR15", "SCR16",
     "SCR18", "SCR19", "SCR13", "SCR14",
     "SCR11", "SCR12", "F11", "J6"
-];
+]);
 
-const N_STOCK_LINES = [
+const N_LINES = new Set([
     "N2", "N3", "N5", "N7", "N8"
-];
-
-const SCR_LINES = new Set(SCR_STOCK_LINES);
-const N_LINES = new Set(N_STOCK_LINES);
+]);
 
 
 /* =========================================================
@@ -2278,36 +2225,30 @@ function getAutomaticStockClassification(line, coachType = "") {
     const shop = upper(line);
     const type = upper(coachType);
 
-    // LIFTING BAY
     if (["L9", "L10"].includes(shop)) {
         return "LIFTING BAY:POH:NON LHB";
     }
 
-    // CORROSION M SHOP
     if (["F9", "F10", "J5", "M2", "M3", "M4", "M5"].includes(shop)) {
         return "CORROSION:POH:M SHOP";
     }
 
-    // CORROSION CR SHOP
     if (/^F[1-8]$/.test(shop)) {
         return "CORROSION:POH:CR SHOP";
     }
 
-    // CORROSION L-SHOP
     if (["J1", "J2"].includes(shop)) {
         return "CORROSION:POH:L-SHOP";
     }
 
-    // CORROSION SCR
-    // AC থাকলে SCR AC, অন্যথায় SCR NON AC
+    // SCR: Coach Type-এ AC থাকলে SCR AC
     if (SCR_LINES.has(shop)) {
         return type.includes("AC")
             ? "CORROSION:POH:SCR AC"
             : "CORROSION:POH:SCR NON AC";
     }
 
-    // PAINT
-    // Coach Type L দিয়ে শুরু হলে LHB
+    // PAINT: Coach Type L দিয়ে শুরু হলে LHB
     if (N_LINES.has(shop)) {
         return type.startsWith("L")
             ? "PAINT:POH:LHB"
@@ -2329,11 +2270,10 @@ function getBoardStockClassification(
 ) {
 
     const key = upper(line);
-    const type = upper(coachType);
 
     const automatic = getAutomaticStockClassification(
         key,
-        type
+        coachType
     );
 
     if (automatic !== null) {
@@ -2345,7 +2285,6 @@ function getBoardStockClassification(
 
 window.getBoardStockClassification =
     getBoardStockClassification;
-
 
 
 /* =========================================================
