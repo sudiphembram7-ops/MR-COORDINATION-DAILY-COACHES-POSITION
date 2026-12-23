@@ -1,12 +1,8 @@
-
 /* =========================================================
    MR CO-ORDINATION BOARD
    FIREBASE-BOARD.JS
-   VERSION 13.0
-   ---------------------------------------------------------
-   SAVE / UPDATE / DELETE / MOVE / SWAP
-   HISTORY / AUDIT / BACKUP / RESTORE
-   REALTIME / DUPLICATE PROTECTION
+   VERSION 13.1
+   BOARD + STOCK ATOMIC MOVE / SWAP
 ========================================================= */
 
 import { database } from "./firebase-config.js";
@@ -20,7 +16,7 @@ const HISTORY_PATH = "history";
 const AUDIT_PATH = "auditLog";
 const BACKUP_PATH = "backups";
 
-export const FIREBASE_BOARD_VERSION = "13.0";
+export const FIREBASE_BOARD_VERSION = "13.1";
 
 /* ===================== UTILITY ===================== */
 
@@ -38,13 +34,13 @@ function nowISO() {
 
 /* ===================== COACH IDENTITY ===================== */
 
-// ER194373 = 194373/C
+// ERXA992263 = XA992263 = XA992263/C
 // SR194373/C remains separate from 194373/C
 export function coachKey(value) {
     return upper(value)
         .replace(/\s+/g, "")
         .replace(/\/C$/, "")
-        .replace(/^ER(?=\d)/, "");
+        .replace(/^ER(?=[A-Z0-9])/, "");
 }
 
 /* ===================== SHOP FROM LINE ===================== */
@@ -309,13 +305,17 @@ export async function firebaseDeleteCoach(line, position) {
     return true;
 }
 
-/* ===================== MOVE / SWAP ===================== */
+/* =========================================================
+   MOVE / SWAP
+   BOARD + STOCK IN ONE ATOMIC FIREBASE UPDATE
+========================================================= */
 
-export async function updateCoachPosition(
+export async function updateCoachPositionWithStock(
     fromLine,
     fromPos,
     toLine,
-    toPos
+    toPos,
+    stockUpdates = {}
 ) {
     fromLine = clean(fromLine);
     fromPos = clean(fromPos);
@@ -332,6 +332,14 @@ export async function updateCoachPosition(
             action: "NONE",
             message: "Source and target are same."
         };
+    }
+
+    if (
+        !stockUpdates ||
+        typeof stockUpdates !== "object" ||
+        Array.isArray(stockUpdates)
+    ) {
+        throw new Error("Invalid Stock update data.");
     }
 
     const fromPath = `${BOARD_PATH}/${fromLine}/${fromPos}`;
@@ -359,6 +367,7 @@ export async function updateCoachPosition(
     };
 
     const updates = {};
+
     updates[toPath] = movedCoach;
 
     if (targetCoach) {
@@ -373,11 +382,70 @@ export async function updateCoachPosition(
         updates[fromPath] = null;
     }
 
-    // Board positions are updated atomically.
+    const normalizedStockPaths = [];
+
+    for (const originalPath of Object.keys(stockUpdates)) {
+        const cleanPath = clean(originalPath)
+            .replace(/^\/+|\/+$/g, "");
+
+        if (!cleanPath) {
+            throw new Error("Invalid Stock update path.");
+        }
+
+        if (!cleanPath.startsWith("coachStock/records/")) {
+            throw new Error("Invalid Stock path: " + cleanPath);
+        }
+
+        const parts = cleanPath.split("/");
+
+        if (parts.length < 4 || !parts[2] || !parts[3]) {
+            throw new Error("Invalid Stock record path: " + cleanPath);
+        }
+
+        if (
+            cleanPath === fromPath ||
+            cleanPath === toPath ||
+            cleanPath.startsWith(fromPath + "/") ||
+            cleanPath.startsWith(toPath + "/")
+        ) {
+            throw new Error("Stock update conflicts with Board path.");
+        }
+
+        if (stockUpdates[originalPath] === undefined) {
+            throw new Error("Undefined Stock value: " + cleanPath);
+        }
+
+        if (Object.prototype.hasOwnProperty.call(updates, cleanPath)) {
+            throw new Error("Duplicate Firebase update path: " + cleanPath);
+        }
+
+        normalizedStockPaths.push(cleanPath);
+        updates[cleanPath] = stockUpdates[originalPath];
+    }
+
+    // Prevent overlapping parent/child Firebase update paths.
+    for (let i = 0; i < normalizedStockPaths.length; i++) {
+        for (let j = i + 1; j < normalizedStockPaths.length; j++) {
+            const a = normalizedStockPaths[i];
+            const b = normalizedStockPaths[j];
+
+            if (
+                a.startsWith(b + "/") ||
+                b.startsWith(a + "/")
+            ) {
+                throw new Error(
+                    "Overlapping Firebase update paths: " + a + " / " + b
+                );
+            }
+        }
+    }
+
+    // BOARD + STOCK: SINGLE ATOMIC UPDATE
     await update(ref(database), updates);
 
     const action = targetCoach ? "SWAP" : "MOVE";
 
+    // History and Audit are recorded after the atomic update.
     await writeMoveHistory({
         action,
         coach: sourceCoach,
@@ -397,6 +465,23 @@ export async function updateCoachPosition(
         movedCoach,
         swappedCoach: targetCoach
     };
+}
+
+/* ===================== LEGACY MOVE FUNCTION ===================== */
+
+export async function updateCoachPosition(
+    fromLine,
+    fromPos,
+    toLine,
+    toPos
+) {
+    return updateCoachPositionWithStock(
+        fromLine,
+        fromPos,
+        toLine,
+        toPos,
+        {}
+    );
 }
 
 /* ===================== MOVE ALIASES ===================== */
@@ -706,4 +791,4 @@ export async function clearBoard() {
     return true;
 }
 
-console.log("MR CO-ORDINATION FIREBASE BOARD VERSION 13.0 READY");
+console.log("MR CO-ORDINATION FIREBASE BOARD VERSION 13.1 READY");
